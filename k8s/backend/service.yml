@@ -1,0 +1,15 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: splitnice-backend
+  labels:
+    app: splitnice-backend
+    service: splitnice-backend
+spec:
+  selector:
+    app: splitnice-backend
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  type: ClusterIP

@@ -1,0 +1,82 @@
+from datetime import datetime
+from sqlalchemy import Boolean, create_engine, String, Float, ForeignKey, DateTime, URL, UUID
+from sqlalchemy.orm import DeclarativeBase, mapped_column, Mapped
+from sqlalchemy import func
+import os
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy_json import mutable_json_type
+from typing_extensions import Annotated
+import uuid
+
+"""
+Database Configuration and Models
+
+Connection Flow:
+  1. Local development: 
+     - First time: pipenv install
+     - Then: pipenv shell
+     - Run: python -m app.database.set_up_local_db (creates splitnice user/db)
+     - Finally: pipenv run server
+  2. Docker/K8s: Environment provides POSTGRES_USER/PASSWORD with DB already created
+  3. First startup: pre_start_setup.py → create_db() creates all tables via SQLAlchemy
+     Then creates default admin user
+
+Database credentials from .env:
+  - POSTGRES_USER: Application user (e.g., 'splitnice')
+  - POSTGRES_PASSWORD: Application password
+  - POSTGRES_HOST: Database host (default: localhost for local)
+  - POSTGRES_DB: Database name (e.g., 'splitnice_db')
+"""
+
+DATABASE_URL = URL.create(
+    "postgresql+psycopg",
+    username=os.getenv("POSTGRES_USER"),
+    password=os.getenv("POSTGRES_PASSWORD"),
+    host=os.getenv("POSTGRES_HOST", "localhost"),
+    database=os.getenv("POSTGRES_DB")
+)
+
+engine = create_engine(DATABASE_URL)
+user_email_foreign_key = Annotated[str, mapped_column(String, ForeignKey("users.email"), nullable=False)]
+
+class Base(DeclarativeBase):
+    pass
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String,nullable=False)
+    email: Mapped[str] = mapped_column(String, index=True, unique=True)
+    password: Mapped[str] = mapped_column(String, nullable=False)
+    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now())
+    updated_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now(), onupdate=func.now())
+
+class Expense(Base):
+    __tablename__ = "expenses"
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    description: Mapped[str] = mapped_column(String, nullable=False)   
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    paid_by: Mapped[user_email_foreign_key]
+    strategy: Mapped[str] = mapped_column(String)
+    amount_owned_per_participant = mapped_column(mutable_json_type(dbtype=JSONB))
+    created_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now())
+    updated_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now(), onupdate=func.now())
+    created_by: Mapped[user_email_foreign_key]
+    updated_by: Mapped[user_email_foreign_key]
+
+class BalanceSheet(Base):
+    __tablename__ = "balance_sheet"
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    user_email: Mapped[user_email_foreign_key] = mapped_column(unique=True)
+    balance_amount_per_user = mapped_column(mutable_json_type(dbtype=JSONB))
+    created_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now())
+    updated_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now(), onupdate=func.now())
+    created_by: Mapped[user_email_foreign_key]
+    updated_by: Mapped[user_email_foreign_key]
+
+    class Config:
+        orm_mode = True
+
+def create_db() -> None:
+    Base.metadata.create_all(bind=engine)

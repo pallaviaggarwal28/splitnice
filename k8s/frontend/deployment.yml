@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: splitnice-frontend
+spec:
+  selector:
+      matchLabels:
+        app: splitnice-frontend
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: splitnice-frontend
+    spec:
+      containers:
+        - name: splitnice-frontend
+          image: docker.io/splitnice/splitnice-frontend:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "0.5"
+            limits:
+              memory: "1Gi"
+              cpu: "1"

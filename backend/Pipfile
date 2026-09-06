@@ -1,0 +1,27 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+sqlalchemy = "*"
+psycopg = {extras = ["binary", "pool"], version = "*"}
+python-dotenv = "*"
+psycopg2 = "*"
+python-multipart = "*"
+argon2-cffi = "*"
+sqlalchemy-json = "*"
+pyjwt = "*"
+pydantic-core = "*"
+fastapi = "*"
+uvicorn = "*"
+pip = "*"
+pydantic = {extras = ["email"], version = "*"}
+
+[dev-packages]
+
+[requires]
+python_version = "3.14.2"
+
+[scripts]
+server = "pipenv run python main.py"

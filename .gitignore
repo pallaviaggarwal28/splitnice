@@ -1,0 +1,65 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+**/node_modules
+**/.pnp
+**/.pnp.js
+frontend/node_modules
+*.tsbuildinfo
+frontend/*.tsbuildinfo
+
+# testing
+/coverage
+
+# production
+frontend/build
+frontend/.next/
+
+# misc
+.DS_Store
+.AppleDouble
+.env.local
+**/.env.development.local
+**/.env.test.local
+**/.env.production.local
+**/.env.local
+.env
+**/.env
+k8s/backend/create-splitnice-schema.sql
+*.pem
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python
+*.pyc
+*.pyo
+*.pyd
+*.egg
+.python-version
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+**/__pycache__/
+
+# Editor
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+
+# Database
+**/sqlite.db
+
+# Test data file
+backend/request_data.json
+**/request_data.json

@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: splitnice-app
+metadata:
+  name: splitnice-database-kustomize
+resources:
+  - postgres-service.yml
+  - postgres-deployment.yml
+  - postgres-persistent-volume-claim.yml
+  - postgres-persistent-volume.yml
+secretGenerator:
+  - name: postgres-secret
+    envs:
+      - .env
