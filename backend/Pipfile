@@ -17,6 +17,7 @@ fastapi = "*"
 uvicorn = "*"
 pip = "*"
 pydantic = {extras = ["email"], version = "*"}
+alembic = "*"
 
 [dev-packages]
 

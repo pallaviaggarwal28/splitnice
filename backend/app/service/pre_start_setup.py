@@ -1,6 +1,6 @@
 import os
 from sqlalchemy.orm import Session
-from app.database.db_config import create_db
+from app.database.migration import run_migrations_to_head
 from app.database.user_queries import create_admin_user
 from app.model.user import AdminUserRequest
 
@@ -9,5 +9,8 @@ async def create_admin(session: Session):
     await create_admin_user(admin_user_request, session)
 
 async def init_db(session: Session):
-    create_db() # If using Alembic, then comment this line as Tables should be created with Alembic migrations
+    """Initialize database with migrations and create default admin user."""
+    # Run all pending migrations
+    run_migrations_to_head()
+    # Create admin user if it doesn't exist
     await create_admin(session)

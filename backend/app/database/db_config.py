@@ -18,7 +18,7 @@ Connection Flow:
      - Run: python -m app.database.set_up_local_db (creates splitnice user/db)
      - Finally: pipenv run server
   2. Docker/K8s: Environment provides POSTGRES_USER/PASSWORD with DB already created
-  3. First startup: pre_start_setup.py → create_db() creates all tables via SQLAlchemy
+  3. First startup: api.py lifespan event → pre_start_setup.py → run_migrations_to_head() (Alembic)
      Then creates default admin user
 
 Database credentials from .env:
@@ -26,6 +26,13 @@ Database credentials from .env:
   - POSTGRES_PASSWORD: Application password
   - POSTGRES_HOST: Database host (default: localhost for local)
   - POSTGRES_DB: Database name (e.g., 'splitnice_db')
+
+Migration Management:
+  - Schema changes are managed via Alembic (app/database/migration.py)
+  - Migrations are stored in alembic/versions/
+  - On app startup, all pending migrations run automatically
+  - To create new migration after schema change: alembic revision --autogenerate -m "description"
+  - To run migrations manually: python -c "from app.database.migration import run_migrations_to_head; run_migrations_to_head()"
 """
 
 DATABASE_URL = URL.create(
@@ -77,6 +84,3 @@ class BalanceSheet(Base):
 
     class Config:
         orm_mode = True
-
-def create_db() -> None:
-    Base.metadata.create_all(bind=engine)

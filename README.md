@@ -42,7 +42,7 @@
    POSTGRES_SUPERUSER_PASSWORD=postgres_password
    ```
 
-4. **Create Database & User:**
+4. **Create Database & User & Run Migrations:**
    ```bash
    pipenv install
    pipenv shell
@@ -55,6 +55,8 @@
    CREATE DATABASE splitnice_db WITH OWNER splitnice;
    GRANT ALL PRIVILEGES ON DATABASE splitnice_db TO splitnice;
    ```
+   
+   Migrations are managed via **Alembic** and run automatically on server startup.
 
 5. **Start Backend Server:**
    ```bash
@@ -62,6 +64,7 @@
    ```
    
    ✓ Server starts at: http://localhost:8000/docs (Swagger UI)
+   ✓ Migrations run automatically during startup
 
 ### Frontend Setup
 
@@ -88,6 +91,22 @@
 
 ## Database Management
 
+### Migrations
+
+Splitnice uses **Alembic** for database schema versioning. Migrations run automatically on server startup.
+
+**After making changes to models in `app/database/db_config.py`:**
+
+```bash
+cd backend
+pipenv shell
+alembic revision --autogenerate -m "Description of change"
+```
+
+Then either:
+- **Restart the server:** `pipenv run server` (migrations run automatically)
+- **Or apply manually:** `alembic upgrade head`
+
 ### View Database Structure
 ```bash
 psql -U splitnice -d splitnice_db -h localhost
@@ -100,15 +119,18 @@ SELECT * FROM expenses; # Query expenses
 ```
 
 ### Reset Database (Development Only)
-```bash
-# Login as postgres superuser
-psql -U postgres
 
-# Drop and recreate
+```bash
+cd backend
+pipenv shell
+
+# Downgrade all migrations
+alembic downgrade base
+
+# Or manually drop and recreate
+psql -U postgres
 DROP DATABASE splitnice_db;
 DROP USER splitnice;
-
-# Exit psql
 \q
 
 # Then run setup again
