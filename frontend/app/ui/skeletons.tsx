@@ -206,3 +206,40 @@ export function ExpenseTableSkeleton() {
     </div>
   );
 }
+
+export function FormSkeleton() {
+  return (
+    <div className={`${shimmer} relative w-full max-w-md mx-auto overflow-hidden`}>
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8">
+        {/* Title */}
+        <div className="h-8 w-48 rounded bg-gray-200 mb-3" />
+        {/* Description */}
+        <div className="h-4 w-64 rounded bg-gray-200 mb-6" />
+        
+        {/* Form fields */}
+        <div className="space-y-5">
+          {/* Field 1 */}
+          <div>
+            <div className="h-4 w-20 rounded bg-gray-200 mb-2" />
+            <div className="h-10 w-full rounded bg-gray-200" />
+          </div>
+          
+          {/* Field 2 */}
+          <div>
+            <div className="h-4 w-24 rounded bg-gray-200 mb-2" />
+            <div className="h-10 w-full rounded bg-gray-200" />
+          </div>
+          
+          {/* Field 3 */}
+          <div>
+            <div className="h-4 w-28 rounded bg-gray-200 mb-2" />
+            <div className="h-10 w-full rounded bg-gray-200" />
+          </div>
+          
+          {/* Button */}
+          <div className="h-10 w-full rounded bg-gray-200 mt-6" />
+        </div>
+      </div>
+    </div>
+  );
+}

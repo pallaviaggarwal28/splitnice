@@ -185,4 +185,21 @@ async def show_balance(user_email: str, db: SessionDep) -> FinalBalanceResponse:
         amount_i_owe=total_i_owe
     )
 
+async def get_pending_expenses(user_email: str, session: SessionDep) -> float:
+    """
+    Get the total pending balance for a user.
+    
+    Returns the total balance amount. 0 means no pending expenses.
+    A non-zero value means user has outstanding amounts (either owes or is owed).
+    
+    Args:
+        user_email: Email of user to check
+        session: Database session
+        
+    Returns:
+        float: Total pending balance amount (0 if no pending expenses)
+    """
+    final_balance = await show_balance(user_email, session)
+    return final_balance.total_balance_amount
+
 

@@ -3,6 +3,28 @@ export type BasicUserDetails = {
   email: string
 }
 
+export enum ProfileStatus {
+  ACTIVE = "active",
+  DEACTIVATED_RECOVERABLE = "deactivated_recoverable",
+  DEACTIVATED_EXPIRED = "deactivated_expired",
+}
+
+export enum UpdatePasswordMode {
+  RESET = "reset",
+  FORGOT = "forgot",
+  REACTIVATE = "reactivate",
+}
+
+export type ProfileDetails = {
+  name: string;
+  email: string;
+  createdDate: string;
+  isActive: boolean;
+  deletedAt?: string | null;
+  status: ProfileStatus;
+  daysRemaining?: number | null;
+}
+
 export type BalanceAmountDetails = {
   balanceAmountPerUser: ExpenseOwnedPerParticipant;
 }

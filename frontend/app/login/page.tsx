@@ -1,5 +1,5 @@
 import SplitniceLogo from '@/app/ui/splitnice-logo';
-import LoginForm from '@/app/ui/login-form';
+import LoginForm from '@/app/ui/auth/login-form';
 import { Suspense } from 'react';
  
 export default function LoginPage() {

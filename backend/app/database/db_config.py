@@ -55,7 +55,9 @@ class User(Base):
     name: Mapped[str] = mapped_column(String,nullable=False)
     email: Mapped[str] = mapped_column(String, index=True, unique=True)
     password: Mapped[str] = mapped_column(String, nullable=False)
-    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false')
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default='true')
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now())
     updated_date: Mapped[datetime] = mapped_column(DateTime, server_default = func.now(), onupdate=func.now())
 

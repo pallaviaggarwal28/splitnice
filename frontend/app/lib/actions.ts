@@ -1,12 +1,12 @@
 'use server';
 
-import { signIn } from '@/auth';
+import { signIn, signOut } from '@/auth';
 import { AuthError } from 'next-auth';
-import { signupUser, searchUserByEmail, createUserExpense, updateUserExpense, deleteUserExpense, settleUpExpense } from './data';
+import { signupUser, searchUserByEmail, createUserExpense, updateUserExpense, deleteUserExpense, settleUpExpense, deactivateProfile, updateUserName, resetPassword, forgotPassword, reactivateProfile } from './data';
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { revalidateTag } from 'next/cache'
-import { ExpenseFormState, SplitStrategy } from './definitions';
+import { ExpenseFormState, SplitStrategy, UpdatePasswordMode } from './definitions';
 
 const ExpenseValidationSchema = z.object({
   description: z.string().min(1, { error: "Description is required" }),
@@ -15,6 +15,48 @@ const ExpenseValidationSchema = z.object({
   strategy: z.enum(SplitStrategy, { error: "Split Strategy is required." }),
   paidBy: z.string({ error: "PaidBy is required." }).min(1, { error: "PaidBy is required." })
 })
+
+// Reusable password validation schema (for new passwords)
+const PasswordSchema = z.string()
+  .min(6, { error: "Password must be at least 6 characters" })
+  .regex(/[0-9]/, { error: "Password must contain at least one number" })
+  .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/, { error: "Password must contain at least one special character" });
+
+// Login form validation
+const LoginValidationSchema = z.object({
+  email: z.email({ error: "Please enter a valid email address" }),
+  password: z.string()
+    .min(1, { error: "Password is required" }),
+});
+
+// Signup form validation
+const SignupValidationSchema = z.object({
+  name: z.string()
+    .min(1, { error: "Name is required" })
+    .min(2, { error: "Name must be at least 2 characters" })
+    .max(100, { error: "Name must not exceed 100 characters" }),
+  email: z.email({ error: "Please enter a valid email address" }),
+  password: PasswordSchema,
+});
+
+const createUpdatePasswordValidationSchema = (mode: UpdatePasswordMode) => {
+  const baseSchema: Record<string, any> = {
+    newPassword: PasswordSchema,
+    confirmPassword: PasswordSchema,
+  };
+
+  if (mode !== UpdatePasswordMode.RESET) {
+    baseSchema.email = z.email({ error: "Please enter a valid email address" });
+  } else {
+    // Old password is just for verification, doesn't need strength requirements
+    baseSchema.oldPassword = z.string().min(1, { error: "Current password is required" });
+  }
+
+  return z.object(baseSchema).refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+}
 
 const SPLIT_INPUT_PREFIX = 'split-'
 
@@ -64,34 +106,116 @@ function buildAmountOwnedPerParticipant(
   return { values }
 }
 
-export async function authenticate(_prevState: string | undefined, formData: FormData,) {
+export async function authenticate(
+  _prevState: any,
+  formData: FormData,
+): Promise<{
+  message?: string;
+  type?: 'error' | 'deactivated' | 'deleted' | 'validation';
+  email?: string;
+  fieldErrors?: Record<string, string[]>;
+} | undefined> {
+  // Validate login form fields
+  const loginValidation = LoginValidationSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+
+  if (!loginValidation.success) {
+    const fieldErrors = z.flattenError(loginValidation.error).fieldErrors;
+    return {
+      type: 'validation',
+      message: 'Please fix the validation errors below',
+      fieldErrors,
+    };
+  }
+
   try {
     await signIn('credentials', formData);
   } catch (error) {
     if (error instanceof AuthError) {
-      switch (error.type) {
-        case 'CredentialsSignin':
-          return 'Invalid credentials.';
-        default:
-          return 'Something went wrong.';
+      // Extract error details from auth.ts
+      const cause = (error as any).cause;
+      const status = (cause?.err as any)?.status;
+      const detail = (cause?.err as any)?.detail || '';
+      
+      // Account deactivated - recoverable within grace period (403)
+      if (status === 403) {
+        return {
+          message: detail || 'Your account has been deactivated. You can reactivate it.',
+          type: 'deactivated',
+          email: formData.get('email') as string,
+        };
       }
+      
+      // Account permanently deleted (410)
+      if (status === 410) {
+        return {
+          message: detail || 'Your account has been permanently deleted. Please sign up again.',
+          type: 'deleted',
+        };
+      }
+      
+      // Invalid credentials (401)
+      if (error.type === 'CredentialsSignin') {
+        return { message: 'Invalid credentials.', type: 'error' };
+      }
+      
+      return { message: 'Something went wrong.', type: 'error' };
     }
     throw error;
   }
 }
 
-export async function signup(_prevState: string | undefined, formData: FormData) {
-  const [_data, error] = await signupUser(formData.get("name"), formData.get("email"), formData.get("password"))
+export async function signup(
+  _prevState: any,
+  formData: FormData,
+): Promise<{
+  message?: string;
+  type?: 'error' | 'validation' | 'success';
+  fieldErrors?: Record<string, string[]>;
+} | undefined> {
+  // Validate signup form fields
+  const signupValidation = SignupValidationSchema.safeParse({
+    name: formData.get("name"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+
+  if (!signupValidation.success) {
+    const fieldErrors = z.flattenError(signupValidation.error).fieldErrors;
+    return {
+      type: 'validation',
+      message: 'Please fix the validation errors below',
+      fieldErrors,
+    };
+  }
+
+  const [_data, error] = await signupUser(
+    signupValidation.data.name,
+    signupValidation.data.email,
+    signupValidation.data.password
+  );
+
   if (error) {
     if (error.statusCode === 409) {
-      return "User already exists."
+      return {
+        type: 'error',
+        message: 'User already exists.',
+      };
     } else if (error.statusCode === 400) {
-      return "Bad request"
+      return {
+        type: 'error',
+        message: 'Bad request',
+      };
     } else {
-      return 'Something went wrong.';
+      return {
+        type: 'error',
+        message: 'Something went wrong.',
+      };
     }
   }
-  redirect('/login')
+  redirect('/login');
 }
 
 export async function searchUser(email: string) {
@@ -235,4 +359,135 @@ export async function settleUpBalance(
     success: false,
     error: 'Settlement failed. Please try again.',
   };
+}
+
+export async function handleDeactivateProfile(): Promise<{ success: boolean; error?: string; message?: string }> {
+  const [data, error] = await deactivateProfile();
+  
+  if (error) {
+    return {
+      success: false,
+      error: error.message || 'Failed to deactivate profile',
+    };
+  }
+
+  // Sign out without redirectTo - let component handle redirect after receiving response
+  await signOut();
+  
+  return {
+    success: true,
+    message: data?.message || 'Profile deactivated successfully',
+  };
+}
+
+export async function handleUpdateName(name: string): Promise<{ success: boolean; error?: string; updatedUser?: any }> {
+  const [data, error] = await updateUserName(name);
+  
+  if (error) {
+    return {
+      success: false,
+      error: error.message || 'Failed to update name',
+    };
+  }
+
+  return {
+    success: true,
+    updatedUser: data,
+  };
+}
+
+export async function handleUpdatePassword(
+  mode: UpdatePasswordMode,
+  email: string,
+  newPassword: string,
+  oldPassword?: string
+): Promise<{ 
+  success: boolean; 
+  error?: string;
+  message?: string;
+}> {
+  try {
+    let data, error;
+
+    if (mode === UpdatePasswordMode.RESET && oldPassword) {
+      [data, error] = await resetPassword(email, oldPassword, newPassword);
+    } else if (mode === UpdatePasswordMode.FORGOT) {
+      [data, error] = await forgotPassword(email, newPassword);
+    } else if (mode === UpdatePasswordMode.REACTIVATE) {
+      [data, error] = await reactivateProfile(email, newPassword);
+    } else {
+      return {
+        success: false,
+        error: 'Invalid mode or missing required fields',
+      };
+    }
+
+    if (error) {
+      return {
+        success: false,
+        error: error.message || 'Failed to update password',
+      };
+    }
+
+    // Sign out user after successful password update
+    await signOut();
+
+    return {
+      success: true,
+      message: data?.message || 'Password updated successfully. Please login with your new password.',
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: 'An error occurred while updating password',
+    };
+  }
+}
+
+export async function updatePasswordWithValidation(
+  mode: UpdatePasswordMode,
+  _prevState: any,
+  formData: FormData
+): Promise<{
+  error?: string;
+  fieldErrors?: Record<string, string[]>;
+  success?: boolean;
+  message?: string;
+  showWarning?: boolean;
+}> {
+  const validationSchema = createUpdatePasswordValidationSchema(mode);
+  
+  const formDataObj: Record<string, any> = {
+    newPassword: formData.get("newPassword"),
+    confirmPassword: formData.get("confirmPassword"),
+  };
+
+  if (mode !== UpdatePasswordMode.RESET) {
+    formDataObj.email = formData.get("email");
+  } else {
+    formDataObj.oldPassword = formData.get("oldPassword");
+  }
+
+  const fieldValidations = validationSchema.safeParse(formDataObj);
+  
+  if (!fieldValidations.success) {
+    const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors;
+    return { 
+      ...fieldErrors,
+      error: "Please fix the validation errors below",
+      showWarning: false
+    };
+  }
+
+  // If validation passes, signal to show warning modal
+  return { showWarning: true };
+}
+
+export async function submitUpdatePassword(
+  mode: UpdatePasswordMode,
+  email: string,
+  newPassword: string,
+  oldPassword?: string
+): Promise<{ success: boolean; error?: string; message?: string }> {
+  return await handleUpdatePassword(mode, email, newPassword, oldPassword);
 }

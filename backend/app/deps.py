@@ -3,7 +3,7 @@ from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import sessionmaker, Session
 from app.database.db_config import User, engine
-from app.database.user_queries import get_user_by_email
+from app.database.user_queries import get_user_by_email_including_inactive
 from app.service.auth import verify_access_token
 
 
@@ -22,7 +22,15 @@ TokenDep = Annotated[str, Depends(oauth2_scheme)]
 
 async def get_current_user(db: SessionDep, token: TokenDep) -> User:
     token_data = await verify_access_token(token)
-    return await get_user_by_email(token_data.sub, db)
+    user = await get_user_by_email_including_inactive(token_data.sub, db)
+    
+    if not user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account has been deactivated. Please contact support to recover your profile."
+        )
+    
+    return user
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
