@@ -156,7 +156,6 @@ python -m app.database.set_up_local_db
   - `app/` - Routes and pages
   - `app/ui/` - UI components
   - `app/lib/` - Utilities and API calls
-- `k8s/` - Kubernetes deployment configs (still in progress, documentation coming soon)
 
 ---
 
