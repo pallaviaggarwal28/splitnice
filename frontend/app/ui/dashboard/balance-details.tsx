@@ -3,7 +3,7 @@
 
 import clsx from 'clsx';
 import { lusitana } from '@/app/ui/fonts';
-import { BalanceAmountDetails, BasicUserDetails } from '@/app/lib/definitions';
+import { BalanceAmountDetails, BasicUserDetails, ParticipantSummary } from '@/app/lib/definitions';
 import { ApiError, isNotFoundError } from '@/app/lib/errors';
 import { ErrorState } from '@/app/ui/common/error-state';
 import { use, useState } from 'react';
@@ -11,16 +11,15 @@ import SettleUpModal from './settle-up-modal';
 import { settleUpBalance } from '@/app/lib/actions';
 
 interface BalanceDetailsProps {
-  participants: Promise<[BasicUserDetails[] | null, ApiError | null]>;
   balanceDetails: Promise<[BalanceAmountDetails | null, ApiError | null]>;
   currentUser: BasicUserDetails;
 }
 
 interface BalanceSummaryRowProps {
-  email: string;
+  userId: string;
   participantName: string;
   amountOwed: number;
-  onSettleClick: (email: string, amountOwed: number) => void;
+  onSettleClick: (userId: string, amountOwed: number) => void;
 }
 
 /**
@@ -52,7 +51,7 @@ const formatBalanceAmount = (amountOwed: number): string => {
  * Individual balance row component
  */
 function BalanceSummaryRow({
-  email,
+  userId,
   participantName,
   amountOwed,
   onSettleClick,
@@ -78,7 +77,7 @@ function BalanceSummaryRow({
         </p>
         {!isSettled && (
           <button
-            onClick={() => onSettleClick(email, amountOwed)}
+            onClick={() => onSettleClick(userId, amountOwed)}
             className="rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
           >
             Settle Up
@@ -94,36 +93,17 @@ function BalanceSummaryRow({
  * Displays balance information between users
  */
 export default function BalanceDetails({
-  participants,
   balanceDetails,
   currentUser,
 }: BalanceDetailsProps): React.ReactNode {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedBalance, setSelectedBalance] = useState<{
-    participantEmail: string;
+    participantId: string;
     amountOwed: number;
   } | null>(null);
 
-  // Fetch participants data
-  const [allParticipants, participantsError] = use(participants);
-
-  if (!allParticipants || participantsError) {
-    return (
-      <ErrorState
-        message="Failed to load participants data"
-        title="Balance Details"
-        showTitle
-        layout="full"
-      />
-    );
-  }
-
-  // Create email to BasicUserDetails mapping
-  const participantDetailsMap = new Map<string, BasicUserDetails>(
-    allParticipants.map(user => [user.email, user]),
-  );
-
-  // Fetch balance data
+  // Fetch balance data. The payload carries the display details of everyone it
+  // references, so no separate participants request is needed here.
   const [balanceData, balanceError] = use(balanceDetails);
 
   // Handle 404 (no balance data) - user has no expenses
@@ -143,6 +123,22 @@ export default function BalanceDetails({
     );
   }
 
+  // Balances are keyed by user id, so the lookup is too. The balance sheet describes
+  // everyone *other than* the current user, so they are added explicitly for the
+  // settle-up modal, which needs both sides of the transfer.
+  const participantDetailsMap = new Map<string, ParticipantSummary>(
+    (balanceData.participants ?? []).map(participant => [participant.id, participant]),
+  );
+  participantDetailsMap.set(currentUser.id, {
+    id: currentUser.id,
+    name: currentUser.name,
+    email: currentUser.email,
+    isRetired: false,
+  });
+
+  const nameOf = (userId: string) =>
+    participantDetailsMap.get(userId)?.name ?? 'Unknown user';
+
   const balanceEntries = Object.entries(balanceData.balanceAmountPerUser);
 
   // No balance data to display
@@ -150,8 +146,8 @@ export default function BalanceDetails({
     return null;
   }
 
-  const handleSettleClick = (participantEmail: string, amountOwed: number) => {
-    setSelectedBalance({ participantEmail, amountOwed });
+  const handleSettleClick = (participantId: string, amountOwed: number) => {
+    setSelectedBalance({ participantId, amountOwed });
     setIsModalOpen(true);
   };
 
@@ -161,20 +157,21 @@ export default function BalanceDetails({
   };
 
   // Prepare users for modal based on balance direction
-  let users: { fromUser: BasicUserDetails; toUser: BasicUserDetails } | null = null;
+  let users: { fromUser: ParticipantSummary; toUser: ParticipantSummary } | null = null;
   if (selectedBalance) {
-    const participantDetails = participantDetailsMap.get(selectedBalance.participantEmail);
+    const participantDetails = participantDetailsMap.get(selectedBalance.participantId);
+    const currentUserDetails = participantDetailsMap.get(currentUser.id)!;
     if (participantDetails) {
       if (selectedBalance.amountOwed > 0) {
         // Participant owes current user
         users = {
           fromUser: participantDetails,
-          toUser: currentUser,
+          toUser: currentUserDetails,
         };
       } else {
         // Current user owes participant
         users = {
-          fromUser: currentUser,
+          fromUser: currentUserDetails,
           toUser: participantDetails,
         };
       }
@@ -188,11 +185,11 @@ export default function BalanceDetails({
       </h2>
       <div className="flex grow flex-col justify-between rounded-xl bg-gray-50 p-4">
         <div className="bg-white px-6">
-          {balanceEntries.map(([email, amountOwed]) => (
+          {balanceEntries.map(([userId, amountOwed]) => (
             <BalanceSummaryRow
-              key={email}
-              email={email}
-              participantName={participantDetailsMap.get(email)?.name ?? email}
+              key={userId}
+              userId={userId}
+              participantName={nameOf(userId)}
               amountOwed={amountOwed}
               onSettleClick={handleSettleClick}
             />

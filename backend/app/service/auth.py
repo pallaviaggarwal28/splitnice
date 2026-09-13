@@ -13,8 +13,7 @@ algorithm = os.getenv("ENCRYPTION_ALGORITHM")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/token")
 
-def credentials_exception():
-    HTTPException(
+credentials_exception = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Could not validate credentials",
     headers={"WWW-Authenticate": "Bearer"},

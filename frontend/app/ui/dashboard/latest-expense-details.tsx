@@ -2,33 +2,20 @@
 
 import Link from 'next/link';
 import { use } from 'react';
-import { BasicUserDetails, ExpenseDetails } from '@/app/lib/definitions';
+import { ExpenseDetails } from '@/app/lib/definitions';
 import { ApiError, isNotFoundError } from '@/app/lib/errors';
 import { lusitana } from '@/app/ui/fonts';
 import { ErrorState } from '@/app/ui/common/error-state';
 import ExpenseTable from '@/app/ui/expenses/expense-table';
 
 interface LatestExpenseDetailsProps {
-  participants: Promise<[BasicUserDetails[] | null, ApiError | null]>;
   expenseDetails: Promise<[ExpenseDetails[] | null, ApiError | null]>;
 }
 
 export default function LatestExpenseDetails({
-  participants,
   expenseDetails,
 }: LatestExpenseDetailsProps) {
-  const [allParticipants, participantsError] = use(participants);
   const [data, expensesError] = use(expenseDetails);
-
-  // Handle participants fetch error
-  if (!allParticipants || participantsError) {
-    return (
-      <ErrorState
-        message="Failed to load participants data"
-        layout="inline"
-      />
-    );
-  }
 
   // Handle 404 (no expenses) - don't show section
   if (isNotFoundError(expensesError)) {
@@ -65,11 +52,7 @@ export default function LatestExpenseDetails({
           View all &rarr;
         </Link>
       </div>
-      <ExpenseTable
-        expenses={expenses}
-        participants={allParticipants}
-        variant="latest"
-      />
+      <ExpenseTable expenses={expenses} variant="latest" />
     </div>
   );
 }

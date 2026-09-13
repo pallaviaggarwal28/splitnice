@@ -9,6 +9,7 @@ class ProfileStatus(str, Enum):
     ACTIVE = "active"
     DEACTIVATED_RECOVERABLE = "deactivated_recoverable"
     DEACTIVATED_EXPIRED = "deactivated_expired"
+    RETIRED = "retired"
 
 class RegisterUserRequest(BaseModel):
     name: str
@@ -20,12 +21,14 @@ class AdminUserRequest(RegisterUserRequest):
 
 class UserDetails(BaseModel):
     model_config = ConfigDict(from_attributes=True, alias_generator=to_camel, populate_by_name=True)
+    id: UUID
     name: str
     email: str
 
 class ProfileDetails(BaseModel):
     """Detailed user profile information including account status."""
     model_config = ConfigDict(from_attributes=True, alias_generator=to_camel, populate_by_name=True)
+    id: UUID
     name: str
     email: str
     created_date: datetime
@@ -43,6 +46,7 @@ class Token(BaseModel):
 
 class SetNewPasswordRequest(BaseModel):
     """Request to update password in case of forgot password or profile reactivation."""
+    model_config = ConfigDict(from_attributes=True, alias_generator=to_camel, populate_by_name=True)
     email: EmailStr
     new_password: str
 

@@ -1,10 +1,14 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from app.model.user import UserDetails, ProfileDetails
+from app.model.audit import AuditAction
 from app.database.user_queries import get_users, get_user_by_id, get_user_by_email, delete_user_from_db, deactivate_user, reactivate_user, check_user_exists, get_user_by_email_including_inactive, get_user_profile_status, update_user_name_db
+from app.database.audit_queries import log_user_action, get_recent_action_summary
+from app.model.audit import RecentActionHistory
 from app.deps import CurrentUser, SessionDep, SuperUser
 from app.cache import get_participants_details
-from app.service.expense.expense_calculation import get_pending_expenses
-from app.service.expense.expense_calculation import BALANCE_THRESHOLD
+from app.service.expense.expense_calculation import get_outstanding_balance
+from app.config import BALANCE_THRESHOLD
+from uuid import UUID
 
 router = APIRouter()
 
@@ -13,10 +17,8 @@ async def get_all_users(db: SessionDep, current_user: SuperUser):
     return await get_users(db)
 
 @router.get("/by-id/{user_id}", response_model=UserDetails)
-async def get_user_details_by_id(user_id: int, db: SessionDep, current_user: SuperUser):
-    user_response = await get_user_by_id(user_id, db)
-    if user_response == current_user:
-        return user_response
+async def get_user_details_by_id(user_id: UUID, db: SessionDep, current_user: CurrentUser):
+    return await get_user_by_id(user_id, db)
 
 @router.get("/by-email/{user_email}", response_model=UserDetails)
 async def get_user_details_by_email(user_email: str, db: SessionDep, current_user: CurrentUser):
@@ -30,16 +32,17 @@ async def delete_user_by_email(user_email: str, db: SessionDep, current_user: Su
             status_code=403, detail="Super users are not allowed to delete themselves"
         )
     
+    # Get user first, so the balance check can be done by id (404 if not found)
+    user = await get_user_by_email(user_email, db)
+
     # Check pending expenses
-    pending_amount = await get_pending_expenses(user_email, db)
-    if abs(pending_amount) > BALANCE_THRESHOLD:
+    outstanding_amount = await get_outstanding_balance(user.id, db)
+    if outstanding_amount > BALANCE_THRESHOLD:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot delete user with pending balance: {pending_amount}"
+            detail=f"Cannot delete user with pending balance: {outstanding_amount}"
         )
-    
-    # Get user and delete (get_user_by_email raises 404 if not found)
-    user = await get_user_by_email(user_email, db)
+
     await delete_user_from_db(user, db)
 
 @router.get("/profile", response_model=UserDetails)
@@ -68,25 +71,42 @@ async def load_profile_details(db: SessionDep, current_user: CurrentUser):
 
 @router.get("/participants", response_model = list[UserDetails])
 async def get_all_participants(db: SessionDep, current_user: CurrentUser):
-    return await get_participants_details(current_user.email, db)
+    return await get_participants_details(current_user.id, db)
 
 @router.post("/deactivate-profile")
 async def deactivate_profile(db: SessionDep, current_user: CurrentUser):
     """Deactivate current user's profile with 30-day grace period."""
     # Check pending expenses
-    pending_amount = await get_pending_expenses(current_user.email, db)
-    if abs(pending_amount) > BALANCE_THRESHOLD:
+    outstanding_amount = await get_outstanding_balance(current_user.id, db)
+    if outstanding_amount > BALANCE_THRESHOLD:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot deactivate profile with pending balance: {pending_amount}"
+            detail=f"Cannot deactivate profile with pending balance: {outstanding_amount}"
         )
     
     # Deactivate user
     await deactivate_user(current_user.email, db)
+    
+    # Log deactivate profile action
+    await log_user_action(db, current_user.id, AuditAction.DEACTIVATE_PROFILE)
     
     return {"message": "Profile deactivated. You can recover within 30 days."}
 
 @router.put("/update-user-name", response_model=UserDetails)
 async def update_user_name(name: str, db: SessionDep, current_user: CurrentUser):
     """Update current user's name."""
-    return await update_user_name_db(current_user.email, name, db)
+    result = await update_user_name_db(current_user.email, name, db)
+    
+    # Log update name action
+    await log_user_action(db, current_user.id, AuditAction.UPDATE_NAME, details={"new_name": name})
+    
+    return result
+
+@router.get("/recent-action-history", response_model=RecentActionHistory)
+async def get_recent_action_history(
+    db: SessionDep,
+    current_user: CurrentUser,
+    limit: int = Query(default=5, ge=1, le=50),
+):
+    """Recent account activity for the current user's profile page."""
+    return await get_recent_action_summary(db, current_user.id, limit=limit)

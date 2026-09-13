@@ -11,9 +11,11 @@ import { ExpenseFormState, SplitStrategy, UpdatePasswordMode } from './definitio
 const ExpenseValidationSchema = z.object({
   description: z.string().min(1, { error: "Description is required" }),
   amount: z.number({ error: "Amount is required" }).gt(0, { error: "Please enter a valid amount" }),
-  participants: z.array(z.string()).min(1, { error: "Minimum 1 participant required" }),
+  // The UI shows participant names, but the option values (and therefore the
+  // submitted data) are user ids, so these are validated as UUIDs.
+  participants: z.array(z.uuid({ error: "Invalid participant selected" })).min(1, { error: "Minimum 1 participant required" }),
   strategy: z.enum(SplitStrategy, { error: "Split Strategy is required." }),
-  paidBy: z.string({ error: "PaidBy is required." }).min(1, { error: "PaidBy is required." })
+  paidById: z.uuid({ error: "Please select who paid." })
 })
 
 // Reusable password validation schema (for new passwords)
@@ -74,9 +76,10 @@ function readSplitInputs(formData: FormData): Record<string, number> {
 
 // Equal splits are derived by the backend from the total amount, so nothing is sent.
 // Exact splits must add up to the total amount, percent splits must add up to 100.
+// Keys are user ids, matching the `split-<userId>` inputs rendered by the form.
 function buildAmountOwnedPerParticipant(
   strategy: SplitStrategy,
-  participants: string[],
+  participantIds: string[],
   totalAmount: number,
   formData: FormData,
 ): { values: Record<string, number>; errors?: never } | { values?: never; errors: string[] } {
@@ -87,12 +90,12 @@ function buildAmountOwnedPerParticipant(
   const splitInputs = readSplitInputs(formData)
   const values: Record<string, number> = {}
 
-  for (const participant of participants) {
-    const value = splitInputs[participant]
+  for (const participantId of participantIds) {
+    const value = splitInputs[participantId]
     if (value == null || Number.isNaN(value) || value <= 0) {
       return { errors: ['Enter a value greater than 0 for every participant.'] }
     }
-    values[participant] = value
+    values[participantId] = value
   }
 
   const sum = round(Object.values(values).reduce((total, value) => total + value, 0))
@@ -222,14 +225,14 @@ export async function searchUser(email: string) {
   return await searchUserByEmail(email)
 }
 
-export async function createExpense(selectedParticipants: string[], _prevState: ExpenseFormState, formData: FormData): Promise<ExpenseFormState> {
+export async function createExpense(selectedParticipantIds: string[], _prevState: ExpenseFormState, formData: FormData): Promise<ExpenseFormState> {
   const amountInput = formData.get("amount")
   const fieldValidations = ExpenseValidationSchema.safeParse({
     description: formData.get("description"),
     amount: amountInput === null || amountInput === "" ? undefined : Number(amountInput),
-    participants: selectedParticipants,
+    participants: selectedParticipantIds,
     strategy: formData.get("strategy"),
-    paidBy: formData.get("paidBy")
+    paidById: formData.get("paidById")
   })
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors
@@ -250,7 +253,7 @@ export async function createExpense(selectedParticipants: string[], _prevState: 
   const createExpenseRequest = {
     "description": createExpenseData.description,
     "amount": createExpenseData.amount,
-    "paidBy": createExpenseData.paidBy,
+    "paidById": createExpenseData.paidById,
     "strategy": createExpenseData.strategy,
     "participants": createExpenseData.participants,
     "amountOwnedPerParticipant": split.values
@@ -274,7 +277,7 @@ export async function revalidateDashboardData() {
 
 export async function updateExpense(
   expenseId: string,
-  selectedParticipants: string[],
+  selectedParticipantIds: string[],
   _prevState: ExpenseFormState,
   formData: FormData,
 ): Promise<ExpenseFormState> {
@@ -282,9 +285,9 @@ export async function updateExpense(
   const fieldValidations = ExpenseValidationSchema.safeParse({
     description: formData.get("description"),
     amount: amountInput === null || amountInput === "" ? undefined : Number(amountInput),
-    participants: selectedParticipants,
+    participants: selectedParticipantIds,
     strategy: formData.get("strategy"),
-    paidBy: formData.get("paidBy")
+    paidById: formData.get("paidById")
   })
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors
@@ -305,7 +308,7 @@ export async function updateExpense(
   const updateExpenseRequest = {
     "description": updateExpenseData.description,
     "amount": updateExpenseData.amount,
-    "paidBy": updateExpenseData.paidBy,
+    "paidById": updateExpenseData.paidById,
     "strategy": updateExpenseData.strategy,
     "participants": updateExpenseData.participants,
     "amountOwnedPerParticipant": split.values
@@ -330,13 +333,13 @@ export async function deleteExpense(expenseId: string) {
 }
 
 export async function settleUpBalance(
-  fromUser: string,
-  toUser: string,
+  fromUserId: string,
+  toUserId: string,
   amount: number,
 ): Promise<{ success: boolean; error?: string; message?: string }> {
   const [data, error] = await settleUpExpense({
-    fromUser,
-    toUser,
+    fromUserId,
+    toUserId,
     amount,
   });
 
@@ -371,8 +374,8 @@ export async function handleDeactivateProfile(): Promise<{ success: boolean; err
     };
   }
 
-  // Sign out without redirectTo - let component handle redirect after receiving response
-  await signOut();
+  // Sign out without redirecting - let component handle redirect after receiving response
+  await signOut({ redirect: false });
   
   return {
     success: true,
@@ -405,6 +408,7 @@ export async function handleUpdatePassword(
   success: boolean; 
   error?: string;
   message?: string;
+  type?: 'error' | 'deleted';
 }> {
   try {
     let data, error;
@@ -423,14 +427,26 @@ export async function handleUpdatePassword(
     }
 
     if (error) {
+      // The grace period lapsed between the user opening this form and submitting it,
+      // so the account can no longer be recovered and they must sign up again.
+      if (error.statusCode === 410) {
+        return {
+          success: false,
+          type: 'deleted',
+          error: error.message || 'No user found. Please sign up to continue.',
+        };
+      }
       return {
         success: false,
+        type: 'error',
         error: error.message || 'Failed to update password',
       };
     }
 
-    // Sign out user after successful password update
-    await signOut();
+    // Sign out after a successful password change. `redirect: false` is essential:
+    // the default throws NEXT_REDIRECT, which the catch below would swallow and report
+    // as a failure even though the password was changed. The caller navigates instead.
+    await signOut({ redirect: false });
 
     return {
       success: true,
@@ -450,7 +466,7 @@ export async function updatePasswordWithValidation(
   formData: FormData
 ): Promise<{
   error?: string;
-  fieldErrors?: Record<string, string[]>;
+  fieldErrors?: Record<string, string[] | undefined>;
   success?: boolean;
   message?: string;
   showWarning?: boolean;
@@ -473,7 +489,7 @@ export async function updatePasswordWithValidation(
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors;
     return { 
-      ...fieldErrors,
+      fieldErrors,
       error: "Please fix the validation errors below",
       showWarning: false
     };
@@ -488,6 +504,6 @@ export async function submitUpdatePassword(
   email: string,
   newPassword: string,
   oldPassword?: string
-): Promise<{ success: boolean; error?: string; message?: string }> {
+): Promise<{ success: boolean; error?: string; message?: string; type?: 'error' | 'deleted' }> {
   return await handleUpdatePassword(mode, email, newPassword, oldPassword);
 }

@@ -2,22 +2,7 @@
 
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useState, useEffect } from 'react';
-
-const calculateRelativeTime = (date: Date): string => {
-  const diffMs = Date.now() - date.getTime();
-  const diffSecs = Math.floor(diffMs / 1000);
-  const diffMins = Math.floor(diffSecs / 60);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffSecs < 60) return 'just now';
-  if (diffMins === 1) return '1 minute ago';
-  if (diffMins < 60) return `${diffMins} minutes ago`;
-  if (diffHours === 1) return '1 hour ago';
-  if (diffHours < 24) return `${diffHours} hours ago`;
-  if (diffDays === 1) return '1 day ago';
-  return `${diffDays} days ago`;
-};
+import { calculateRelativeTime } from '@/app/lib/utils';
 
 export default function DataSync({
   onRefresh,

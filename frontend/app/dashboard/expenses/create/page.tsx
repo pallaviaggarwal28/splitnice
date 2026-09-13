@@ -27,7 +27,7 @@ export default async function Page() {
       <Suspense>
         <ExpenseForm
           participants={allParticipants}
-          currentUser={currentLoggedInUser.email}
+          currentUserId={currentLoggedInUser.id}
           action={createExpense}
           submitLabel="Create Expense"
         />

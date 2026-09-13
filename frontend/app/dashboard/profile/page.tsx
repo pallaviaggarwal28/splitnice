@@ -1,5 +1,8 @@
+import { Suspense } from 'react';
 import UserProfile from '@/app/ui/dashboard/user-profile';
-import { getUserProfileDetails } from '@/app/lib/data';
+import ActionHistory from '@/app/ui/dashboard/action-history';
+import { ActionHistorySkeleton } from '@/app/ui/skeletons';
+import { getUserProfileDetails, getRecentActionHistory } from '@/app/lib/data';
 
 export default async function ProfilePage() {
   const [profileData, profileError] = await getUserProfileDetails();
@@ -8,5 +11,16 @@ export default async function ProfilePage() {
     return <p className="mt-4 text-gray-400">Something went wrong while fetching profile data.</p>;
   }
 
-  return <UserProfile profileData={profileData} />;
+  const actionHistory = getRecentActionHistory();
+
+  return (
+    <UserProfile
+      profileData={profileData}
+      actionHistory={
+        <Suspense fallback={<ActionHistorySkeleton />}>
+          <ActionHistory actionHistory={actionHistory} />
+        </Suspense>
+      }
+    />
+  );
 }

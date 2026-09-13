@@ -11,6 +11,9 @@ import ErrorMessage from './error';
 
 type ParticipantOption = Option & {
   key: string;
+  // Kept alongside the id so participants stay searchable by email, since `value`
+  // is now an opaque user id that a user would never type.
+  email: string | null;
 };
 
 type ExpenseFormValues = {
@@ -18,13 +21,13 @@ type ExpenseFormValues = {
   amount: string;
   strategy: SplitStrategy;
   participants: string[];
-  paidBy: string;
+  paidById: string;
   splitInputs: Record<string, string>;
 };
 
 interface ExpenseFormProps {
   participants: BasicUserDetails[];
-  currentUser: string;
+  currentUserId: string;
   action: (selectedParticipants: string[], _prevState: ExpenseFormState, formData: FormData) => Promise<ExpenseFormState>;
   submitLabel: string;
   initialExpense?: ExpenseDetails;
@@ -33,19 +36,19 @@ interface ExpenseFormProps {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 function deriveInitialValues(
-  currentUser: string,
+  currentUserId: string,
   initialOptions: ParticipantOption[],
   initialExpense?: ExpenseDetails,
 ): ExpenseFormValues {
   if (!initialExpense) {
     // Create mode: defaults
-    const currentUserOption = initialOptions.find(o => o.value === currentUser);
+    const currentUserOption = initialOptions.find(o => o.value === currentUserId);
     return {
       description: '',
       amount: '',
       strategy: SplitStrategy.EQUAL,
-      participants: currentUserOption ? [currentUser] : [],
-      paidBy: currentUser,
+      participants: currentUserOption ? [currentUserId] : [],
+      paidById: currentUserId,
       splitInputs: {},
     };
   }
@@ -56,13 +59,13 @@ function deriveInitialValues(
   const expenseAmount = initialExpense.amount;
 
   const splitInputs: Record<string, string> = {};
-  for (const [email, amount] of Object.entries(initialExpense.amountOwnedPerParticipant)) {
+  for (const [userId, amount] of Object.entries(initialExpense.amountOwnedPerParticipant)) {
     if (isPercentStrategy) {
       // Invert: amount = (percent / 100) * total, so percent = (amount / total) * 100
       const percent = round((amount / expenseAmount) * 100);
-      splitInputs[email] = String(percent);
+      splitInputs[userId] = String(percent);
     } else {
-      splitInputs[email] = String(amount);
+      splitInputs[userId] = String(amount);
     }
   }
 
@@ -71,7 +74,7 @@ function deriveInitialValues(
     amount: String(expenseAmount),
     strategy,
     participants: Object.keys(initialExpense.amountOwnedPerParticipant),
-    paidBy: initialExpense.paidBy,
+    paidById: initialExpense.paidById,
     splitInputs,
   };
 }
@@ -81,40 +84,37 @@ function seedParticipantOptions(
   initialExpense?: ExpenseDetails,
 ): ParticipantOption[] {
   const baseOptions = allParticipants.map((user) => ({
-    key: user.email,
+    key: user.id,
     label: user.name,
-    value: user.email,
+    value: user.id,
+    email: user.email,
   }));
 
   if (!initialExpense) {
     return baseOptions;
   }
 
-  // Merge in any participants from the expense who aren't in the current user's balance sheet
-  const existingEmails = new Set(baseOptions.map(o => o.value));
-  const missingParticipants = Object.keys(initialExpense.amountOwnedPerParticipant).filter(
-    email => !existingEmails.has(email),
-  );
+  // Merge in anyone on the expense who is no longer in the current user's balance
+  // sheet - e.g. a participant who has since settled up and been pruned from it.
+  // The expense carries their display details, so they still resolve to a real name.
+  const existingIds = new Set(baseOptions.map(o => o.value));
 
-  const missingFromPaidBy = !existingEmails.has(initialExpense.paidBy);
-  if (missingFromPaidBy) {
-    missingParticipants.push(initialExpense.paidBy);
-  }
-
-  // Invent names for missing participants (fallback)
   return [
     ...baseOptions,
-    ...missingParticipants.map(email => ({
-      key: email,
-      label: email,
-      value: email,
-    })),
+    ...initialExpense.participants
+      .filter(participant => !existingIds.has(participant.id))
+      .map(participant => ({
+        key: participant.id,
+        label: participant.name,
+        value: participant.id,
+        email: participant.email,
+      })),
   ];
 }
 
 export default function ExpenseForm({
   participants,
-  currentUser,
+  currentUserId,
   action,
   submitLabel,
   initialExpense,
@@ -125,8 +125,8 @@ export default function ExpenseForm({
   );
 
   const initialValues = useMemo(
-    () => deriveInitialValues(currentUser, allParticipantOptions, initialExpense),
-    [currentUser, allParticipantOptions, initialExpense],
+    () => deriveInitialValues(currentUserId, allParticipantOptions, initialExpense),
+    [currentUserId, allParticipantOptions, initialExpense],
   );
 
   const [selectedParticipants, setSelectedParticipants] = useState<ParticipantOption[]>(
@@ -135,7 +135,7 @@ export default function ExpenseForm({
   const [strategy, setStrategy] = useState<SplitStrategy>(initialValues.strategy);
   const [totalAmount, setTotalAmount] = useState<string>(initialValues.amount);
   const [splitInputs, setSplitInputs] = useState<Record<string, string>>(initialValues.splitInputs);
-  const [paidBy, setPaidBy] = useState<string>(initialValues.paidBy);
+  const [paidById, setPaidById] = useState<string>(initialValues.paidById);
   const [description, setDescription] = useState<string>(initialValues.description);
   const [participantsOptions, setParticipantsOptions] = useState<ParticipantOption[]>(allParticipantOptions);
   const [isSearching, setIsSearching] = useState(false);
@@ -143,7 +143,7 @@ export default function ExpenseForm({
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
 
   const paidByOptions = useMemo(() => {
-    const paidByOption = participantsOptions.find(o => o.value === paidBy);
+    const paidByOption = participantsOptions.find(o => o.value === paidById);
     if (!paidByOption) {
       return selectedParticipants;
     }
@@ -153,7 +153,7 @@ export default function ExpenseForm({
         [paidByOption, ...selectedParticipants].map(option => [option.value, option]),
       ).values(),
     ];
-  }, [selectedParticipants, paidBy, participantsOptions]);
+  }, [selectedParticipants, paidById, participantsOptions]);
 
   const needsSplitInputs = strategy !== SplitStrategy.EQUAL;
   const isPercentStrategy = strategy === SplitStrategy.PERCENT;
@@ -224,9 +224,9 @@ export default function ExpenseForm({
           setTotalAmount('');
           setStrategy(SplitStrategy.EQUAL);
           setSplitInputs({});
-          setPaidBy(currentUser);
+          setPaidById(currentUserId);
           setSelectedParticipants(
-            allParticipantOptions.filter(o => o.value === currentUser)
+            allParticipantOptions.filter(o => o.value === currentUserId)
           );
         }
       }
@@ -243,12 +243,12 @@ export default function ExpenseForm({
     const isPercentStrategy = strategy === SplitStrategy.PERCENT;
     const expenseAmount = Number(totalAmount);
 
-    for (const [email, amount] of Object.entries(initialExpense.amountOwnedPerParticipant)) {
+    for (const [userId, amount] of Object.entries(initialExpense.amountOwnedPerParticipant)) {
       if (isPercentStrategy) {
         const percent = round((amount / expenseAmount) * 100);
-        newSplitInputs[email] = String(percent);
+        newSplitInputs[userId] = String(percent);
       } else {
-        newSplitInputs[email] = String(amount);
+        newSplitInputs[userId] = String(amount);
       }
     }
 
@@ -264,7 +264,7 @@ export default function ExpenseForm({
     setTotalAmount(initialValues.amount);
     setStrategy(initialValues.strategy);
     setDescription(initialValues.description);
-    setPaidBy(initialValues.paidBy);
+    setPaidById(initialValues.paidById);
 
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
@@ -288,9 +288,10 @@ export default function ExpenseForm({
 
       searchCache.current.set(email, 'found');
       const option: ParticipantOption = {
-        key: data.email,
+        key: data.id,
         label: data.name,
-        value: data.email,
+        value: data.id,
+        email: data.email,
       };
 
       setParticipantsOptions((prev) => {
@@ -311,11 +312,15 @@ export default function ExpenseForm({
     const searchTerm = filter.trim().toLowerCase();
     const searchTermStatus = searchCache.current.get(searchTerm);
 
-    // Local filtering
-    const filtered = options.filter(
-      (option) =>
-        option.label.toLowerCase().includes(searchTerm) || option.value.toLowerCase().includes(searchTerm),
-    );
+    // Local filtering. Matches on name or email - never on `value`, which is now an
+    // opaque user id that nobody would type into a search box.
+    const filtered = options.filter((option) => {
+      const { label, email } = option as ParticipantOption;
+      return (
+        label.toLowerCase().includes(searchTerm) ||
+        (email ?? '').toLowerCase().includes(searchTerm)
+      );
+    });
     // Already exists locally
     if (filtered.length > 0) {
       return filtered;
@@ -549,21 +554,22 @@ export default function ExpenseForm({
         ) : null}
 
         <div className="mb-4">
-          <label htmlFor="paidBy" className="mb-3 block text-sm font-medium">
+          {/* Visible label stays "Paid By"; the id lives only in the option values. */}
+          <label htmlFor="paidById" className="mb-3 block text-sm font-medium">
             Paid By
           </label>
           <div className="relative">
             <select
-              id="paidBy"
-              name="paidBy"
-              value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
+              id="paidById"
+              name="paidById"
+              value={paidById}
+              onChange={(e) => setPaidById(e.target.value)}
               className={`peer block w-full cursor-pointer rounded-md border py-2 pl-10 text-sm outline-2 placeholder:text-gray-500 ${
-                formState?.paidBy
+                formState?.paidById
                   ? 'border-red-500 bg-red-50 outline-red-500'
                   : 'border-gray-200 outline-gray-200'
               }`}
-              aria-describedby="paidBy-error"
+              aria-describedby="paidById-error"
             >
               <option value="" disabled>
                 Expense paid by
@@ -576,7 +582,7 @@ export default function ExpenseForm({
             </select>
             <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500" />
           </div>
-          {formState?.paidBy ? <ErrorMessage field="paidBy-error" error={formState.paidBy} /> : null}
+          {formState?.paidById ? <ErrorMessage field="paidById-error" error={formState.paidById} /> : null}
         </div>
       </div>
 

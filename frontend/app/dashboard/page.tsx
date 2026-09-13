@@ -4,7 +4,7 @@ import CardWrapper from '@/app/ui/dashboard/cards';
 import { Suspense } from 'react';
 import BalanceDetails from '@/app/ui/dashboard/balance-details';
 import LatestExpenseDetails from '@/app/ui/dashboard/latest-expense-details';
-import { fetchBalanceDetails, fetchFinalBalance, getAllParticipants, getCurrentLoggedInUser, fetchLatestExpenses } from '@/app/lib/data';
+import { fetchBalanceDetails, fetchFinalBalance, getCurrentLoggedInUser, fetchLatestExpenses } from '@/app/lib/data';
 import DataSync from '@/app/ui/common/data-sync';
 import { revalidateDashboardData } from '@/app/lib/actions';
  
@@ -16,7 +16,6 @@ export default async function Page() {
   }
 
   const finalBalance = fetchFinalBalance()
-  const participants = getAllParticipants()
   const balanceDetails = fetchBalanceDetails()
   const latestExpenses = fetchLatestExpenses()
   const pageRefreshTimestamp = Date.now()
@@ -36,10 +35,10 @@ export default async function Page() {
       </div>
       <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-4 lg:grid-cols-8">
         <Suspense fallback={<BalanceDetailsSkeleton />}>
-          <BalanceDetails participants={participants} balanceDetails={balanceDetails} currentUser={loggedInUser}/>
+          <BalanceDetails balanceDetails={balanceDetails} currentUser={loggedInUser}/>
         </Suspense>
         <Suspense fallback={<LatestExpenseDetailsSkeleton />}>
-          <LatestExpenseDetails participants={participants} expenseDetails={latestExpenses}/>
+          <LatestExpenseDetails expenseDetails={latestExpenses}/>
         </Suspense>
       </div>
     </main>

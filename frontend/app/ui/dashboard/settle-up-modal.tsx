@@ -2,19 +2,19 @@
 
 import { useState } from 'react';
 import { lusitana } from '@/app/ui/fonts';
-import { BasicUserDetails } from '@/app/lib/definitions';
+import { ParticipantSummary } from '@/app/lib/definitions';
 import { ArrowPathIcon, CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline';
 
 interface SettleUpModalProps {
   isOpen: boolean;
   onClose: () => void;
   users: {
-    fromUser: BasicUserDetails;
-    toUser: BasicUserDetails;
+    fromUser: ParticipantSummary;
+    toUser: ParticipantSummary;
   };
   balanceAmount: number;
   onSuccess: () => void;
-  onSettleUp: (fromUser: string, toUser: string, amount: number) => Promise<{ success: boolean; error?: string; message?: string }>;
+  onSettleUp: (fromUserId: string, toUserId: string, amount: number) => Promise<{ success: boolean; error?: string; message?: string }>;
 }
 
 type SettleUpStatus = 'idle' | 'loading' | 'success' | 'error' | 'confirming';
@@ -75,7 +75,7 @@ export default function SettleUpModal({
     setStatus('loading');
     const amount = parseFloat(settleAmount);
 
-    const result = await onSettleUp(users.fromUser.email, users.toUser.email, amount);
+    const result = await onSettleUp(users.fromUser.id, users.toUser.id, amount);
 
     if (!result.success) {
       setStatus('error');

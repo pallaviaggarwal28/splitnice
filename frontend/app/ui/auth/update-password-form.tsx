@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { updatePasswordWithValidation, submitUpdatePassword } from '@/app/lib/actions';
 import { UpdatePasswordMode } from '@/app/lib/definitions';
 import { ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
@@ -11,12 +12,14 @@ interface UpdatePasswordFormProps {
 }
 
 export default function UpdatePasswordForm({ mode, userEmail: propEmail }: UpdatePasswordFormProps) {
+  const router = useRouter();
   const [email, setEmail] = useState(propEmail || '');
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showLogoutWarning, setShowLogoutWarning] = useState(false);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   
   // Show password toggles
   const [showOldPassword, setShowOldPassword] = useState(false);
@@ -32,23 +35,48 @@ export default function UpdatePasswordForm({ mode, userEmail: propEmail }: Updat
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    setSubmitError('');
     validationAction(formData);
   };
 
   useEffect(() => {
+    // Depends on the state object, not on `showWarning` itself: after a failed attempt
+    // the flag stays `true`, so keying on the boolean would never re-fire and the
+    // confirmation dialog could not be reopened for a retry.
     if (validationState?.showWarning) {
       setShowLogoutWarning(true);
     }
-  }, [validationState?.showWarning]);
+  }, [validationState]);
 
   const handleConfirmSubmit = async () => {
     setIsSubmittingPassword(true);
-    await submitUpdatePassword(
+    setSubmitError('');
+
+    const result = await submitUpdatePassword(
       mode,
       email || propEmail || '',
       newPassword,
       mode === UpdatePasswordMode.RESET ? oldPassword : undefined
     );
+
+    if (result.success) {
+      // Post-redirect flash: navigate immediately and let the login page report the
+      // outcome, so the message is shown exactly once and in the place that matters.
+      // The server action has already signed the user out.
+      router.push('/login?notice=password-updated');
+      return;
+    }
+
+    if (result.type === 'deleted') {
+      // The grace period lapsed, so there is no account left to update.
+      router.push('/signup?notice=user-not-found');
+      return;
+    }
+
+    // Surface the failure instead of leaving the dialog stuck on "Updating...".
+    setIsSubmittingPassword(false);
+    setShowLogoutWarning(false);
+    setSubmitError(result.error || 'Failed to update password. Please try again.');
   };
 
   const getPageTitle = () => {
@@ -89,6 +117,13 @@ export default function UpdatePasswordForm({ mode, userEmail: propEmail }: Updat
         <p className="text-sm text-gray-600 mb-6">
           {getPageDescription()}
         </p>
+
+        {submitError && (
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex gap-3">
+            <ExclamationCircleIcon className="h-5 w-5 flex-shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
 
         {errorMessage && !validationState?.showWarning && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex gap-3">

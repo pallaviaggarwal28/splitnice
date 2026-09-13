@@ -11,9 +11,10 @@ import { lusitana } from '@/app/ui/fonts';
 
 interface UserProfileProps {
   profileData: ProfileDetails;
+  actionHistory?: React.ReactNode;
 }
 
-export default function UserProfile({ profileData }: UserProfileProps) {
+export default function UserProfile({ profileData, actionHistory }: UserProfileProps) {
   const router = useRouter();
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState(profileData.name);
@@ -156,6 +157,9 @@ export default function UserProfile({ profileData }: UserProfileProps) {
         </div>
       </div>
 
+      {/* Recent account activity, rendered on the server and passed in as a slot */}
+      {actionHistory}
+
       {/* Actions Row */}
       <div className="flex items-center justify-between gap-3">
         {/* Left: Cancel Button */}
@@ -169,7 +173,7 @@ export default function UserProfile({ profileData }: UserProfileProps) {
         {/* Right: Update Password and Deactivate Profile Buttons */}
         <div className="flex gap-3">
           <Link
-            href="/dashboard/profile/update-password"
+            href="/dashboard/profile/reset-password"
             className="px-6 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-sm font-medium"
           >
             Reset Password

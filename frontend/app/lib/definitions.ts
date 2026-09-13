@@ -1,6 +1,25 @@
 export type BasicUserDetails = {
+  id: string;
   name: string;
-  email: string
+  email: string;
+}
+
+/**
+ * Display information for a user referenced by an expense or balance sheet.
+ *
+ * The backend denormalises this into every payload that references a user, because
+ * the participants list is derived from *current* balances and settled pairs are
+ * pruned from it - so a counterparty who has settled up and left would be missing
+ * from a client-side lookup, while the expense history still references them.
+ *
+ * `email` is null for a retired account: the address has been released and may now
+ * belong to a different person.
+ */
+export type ParticipantSummary = {
+  id: string;
+  name: string;
+  email: string | null;
+  isRetired: boolean;
 }
 
 export enum ProfileStatus {
@@ -16,6 +35,7 @@ export enum UpdatePasswordMode {
 }
 
 export type ProfileDetails = {
+  id: string;
   name: string;
   email: string;
   createdDate: string;
@@ -27,6 +47,7 @@ export type ProfileDetails = {
 
 export type BalanceAmountDetails = {
   balanceAmountPerUser: ExpenseOwnedPerParticipant;
+  participants: ParticipantSummary[];
 }
 
 export type FinalBalance = {
@@ -39,17 +60,19 @@ export type ExpenseDetails = {
   id: string;
   amount: number;
   description: string;
-  paidBy: string;
+  paidById: string;
   strategy: string;
   amountOwnedPerParticipant: ExpenseOwnedPerParticipant;
   createdDate: string;
-  createdBy: string;
+  createdById: string;
   updatedDate: string;
-  updatedBy: string;
+  updatedById: string;
+  participants: ParticipantSummary[];
 }
 
+/** Keyed by user id. */
 export type ExpenseOwnedPerParticipant = {
-  [key: string]: number
+  [userId: string]: number
 }
 
 export enum SplitStrategy {
@@ -63,7 +86,7 @@ export type ExpenseFormState = {
   amount?: string[];
   participants?: string[];
   strategy?: string[];
-  paidBy?: string[];
+  paidById?: string[];
   amountOwnedPerParticipant?: string[];
   success?: boolean;
   error?: string;
@@ -79,8 +102,37 @@ export type PaginatedExpenseResponse = {
 
 export type SettleUpResponse = {
   message: string;
-  fromUser: string;
-  toUser: string;
+  fromUser: ParticipantSummary;
+  toUser: ParticipantSummary;
   settledAmount: number;
   success: boolean;
+};
+
+export type AuditAction =
+  | 'signup'
+  | 'login'
+  | 'password_reset'
+  | 'forgot_password'
+  | 'deactivate_profile'
+  | 'reactivate_profile'
+  | 'permanent_delete'
+  | 'retired'
+  | 'update_name';
+
+export type AuditLogEntry = {
+  id: string;
+  userId: string;
+  action: AuditAction;
+  details?: Record<string, unknown> | null;
+  // ISO-8601 string: the backend's datetime is serialised to text over JSON.
+  timestamp: string;
+};
+
+export type RecentActionHistory = {
+  userId: string;
+  lastLogin?: string | null;
+  lastPasswordReset?: string | null;
+  lastDeactivate?: string | null;
+  lastReactivate?: string | null;
+  recentActions: AuditLogEntry[];
 };

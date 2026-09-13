@@ -1,19 +1,26 @@
 import Link from 'next/link';
-import { BasicUserDetails, ExpenseDetails } from '@/app/lib/definitions';
+import { ExpenseDetails } from '@/app/lib/definitions';
 import { formatDateToLocal } from '@/app/lib/utils';
 import { UpdateExpense, DeleteExpense } from '@/app/ui/expenses/buttons';
 
 export default function ExpenseTable({
   expenses,
-  participants,
   variant = 'full',
 }: {
   expenses: ExpenseDetails[];
-  participants: BasicUserDetails[];
   variant?: 'latest' | 'full';
 }) {
-  const nameByEmail = new Map(participants.map(({ email, name }) => [email, name]));
-  const nameOf = (email: string) => nameByEmail.get(email) ?? email;
+  // Every expense carries the display details of everyone it references, so no extra
+  // participants request is needed to render names. This is also the only way to show
+  // people who have since left: they drop out of the live participants list but remain
+  // in expense history.
+  const nameById = new Map<string, string>();
+  for (const expense of expenses) {
+    for (const participant of expense.participants ?? []) {
+      nameById.set(participant.id, participant.name);
+    }
+  }
+  const nameOf = (userId: string) => nameById.get(userId) ?? 'Unknown user';
   const isFull = variant === 'full';
 
   const rows = [...expenses].sort((a, b) =>
@@ -95,12 +102,12 @@ export default function ExpenseTable({
                   {expense.description}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3">
-                  {nameOf(expense.paidBy)}
+                  {nameOf(expense.paidById)}
                 </td>
                 <td className="px-3 py-3">
                   <div className="text-sm text-gray-600">
                     {Object.keys(expense.amountOwnedPerParticipant)
-                      .map((email) => nameOf(email))
+                      .map((userId) => nameOf(userId))
                       .join(', ')}
                   </div>
                 </td>
@@ -110,9 +117,9 @@ export default function ExpenseTable({
                 {isFull && (
                   <td className="whitespace-nowrap px-3 py-3">
                     {Object.entries(expense.amountOwnedPerParticipant).map(
-                      ([email, amountOwned]) => (
-                        <div key={email}>
-                          {nameOf(email)}: {amountOwned}
+                      ([userId, amountOwned]) => (
+                        <div key={userId}>
+                          {nameOf(userId)}: {amountOwned}
                         </div>
                       ),
                     )}

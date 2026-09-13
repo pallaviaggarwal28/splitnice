@@ -3,20 +3,11 @@ import Breadcrumbs from '@/app/ui/breadcrumbs';
 import ExpenseTable from '@/app/ui/expenses/expense-table';
 import { CreateExpense } from '@/app/ui/expenses/buttons';
 import { ExpenseTableSkeleton } from '@/app/ui/skeletons';
-import { fetchAllExpenses, getAllParticipants } from '@/app/lib/data';
+import { fetchAllExpenses } from '@/app/lib/data';
 import Pagination from '@/app/ui/expenses/pagination';
 
 async function AllExpenses({ page }: { page: number }) {
     const [data, expensesError] = await fetchAllExpenses(page);
-    const [participants, participantsError] = await getAllParticipants();
-
-    if (participants == null || participantsError) {
-        return (
-            <p className="mt-4 text-gray-400">
-                Something went wrong while fetching data.
-            </p>
-        );
-    }
 
     // The backend returns 404 when the user has no expenses yet.
     if (expensesError && !String(expensesError).includes('404')) {
@@ -33,11 +24,7 @@ async function AllExpenses({ page }: { page: number }) {
 
     return (
         <>
-            <ExpenseTable
-                expenses={expenses}
-                participants={participants}
-                variant="full"
-            />
+            <ExpenseTable expenses={expenses} variant="full" />
             <div className="mt-5 flex w-full justify-center">
                 <Pagination totalPages={totalPages} currentPage={currentPage} />
             </div>

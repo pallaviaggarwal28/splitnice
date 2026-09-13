@@ -25,6 +25,12 @@ frontend/.next/
 **/.env.local
 .env
 **/.env
+# Holds real deployment values. Only .env.production.local was ignored before, so an
+# actual .env.production would have been committed.
+.env.production
+**/.env.production
+.env.development
+**/.env.development
 k8s/backend/create-splitnice-schema.sql
 *.pem
 

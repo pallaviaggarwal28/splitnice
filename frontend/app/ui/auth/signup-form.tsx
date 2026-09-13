@@ -4,6 +4,8 @@ import { lusitana } from '@/app/ui/fonts';
 import {
   AtSymbolIcon,
   KeyIcon,
+  UserCircleIcon,
+  InformationCircleIcon,
   ExclamationCircleIcon,
   EyeIcon,
   EyeSlashIcon,
@@ -29,12 +31,26 @@ export default function SignupForm() {
   const errorMessage = errorState?.message;
   const fieldErrors = errorState?.fieldErrors || {};
 
+  // Flash message carried over from a redirect, so users who are sent here from login
+  // or the password forms understand why they need to create a new account.
+  const notice = searchParams.get('notice');
+  const noticeMessage =
+    notice === 'user-not-found'
+      ? 'We could not find an account for that email address. Please sign up to continue.'
+      : null;
+
   return (
     <form action={signupAction} className="space-y-3">
       <div className="flex-1 rounded-lg bg-gray-50 px-6 pb-4 pt-8">
         <h1 className={`${lusitana.className} mb-3 text-2xl`}>
           Please signup to continue.
         </h1>
+        {noticeMessage && (
+          <div className="mt-4 flex gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+            <InformationCircleIcon className="h-5 w-5 flex-shrink-0 text-blue-600" />
+            <p className="text-sm text-blue-800">{noticeMessage}</p>
+          </div>
+        )}
         <div className="w-full">
           <div>
             <label
@@ -52,7 +68,7 @@ export default function SignupForm() {
                 placeholder="Enter your name"
                 required
               />
-              <AtSymbolIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900" />
+              <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900" />
             </div>
             {fieldErrors.name && (
               <p className="text-sm text-red-500 mt-1">{fieldErrors.name[0]}</p>

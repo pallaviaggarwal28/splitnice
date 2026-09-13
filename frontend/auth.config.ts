@@ -6,7 +6,11 @@ export const authConfig = {
     },
     session: {
       strategy: "jwt",
-      maxAge: 30 * 60
+      // Must stay *below* the backend's ACCESS_TOKEN_EXPIRE_MINUTES (30). If the two
+      // were equal, the session could still be considered valid while the bearer token
+      // it carries has already expired, so every API call would 401 instead of the user
+      // being cleanly bounced to the login page.
+      maxAge: 25 * 60
     },
     callbacks: {
       async jwt({ token, user }) {

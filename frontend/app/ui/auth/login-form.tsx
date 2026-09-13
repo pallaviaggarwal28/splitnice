@@ -5,6 +5,7 @@ import {
   AtSymbolIcon,
   KeyIcon,
   ExclamationCircleIcon,
+  CheckCircleIcon,
   EyeIcon,
   EyeSlashIcon,
 } from '@heroicons/react/24/outline';
@@ -30,12 +31,27 @@ export default function LoginForm() {
   const userEmail = errorState?.email;
   const fieldErrors = errorState?.fieldErrors || {};
 
+  // Flash message carried over from a redirect (e.g. after a password update).
+  const notice = searchParams.get('notice');
+  const noticeMessage =
+    notice === 'password-updated'
+      ? 'Your password has been updated. Please log in with your new password.'
+      : notice === 'account-reactivated'
+        ? 'Your account has been reactivated. Please log in with your new password.'
+        : null;
+
   return (
     <form action={loginAction} className="space-y-3">
       <div className="flex-1 rounded-lg bg-gray-50 px-6 pb-4 pt-8">
         <h1 className={`${lusitana.className} mb-3 text-2xl`}>
           Please log in to continue.
         </h1>
+        {noticeMessage && (
+          <div className="mt-4 flex gap-3 rounded-lg border border-green-200 bg-green-50 p-4">
+            <CheckCircleIcon className="h-5 w-5 flex-shrink-0 text-green-600" />
+            <p className="text-sm text-green-800">{noticeMessage}</p>
+          </div>
+        )}
         <div className="w-full">
           <div>
             <label
@@ -114,21 +130,12 @@ export default function LoginForm() {
               <ExclamationCircleIcon className="h-5 w-5 text-yellow-600 flex-shrink-0" />
               <p className="text-sm text-yellow-800">{errorMessage}</p>
             </div>
-            <div className="flex gap-3">
-              <Link
-                href={`/reactivate-profile${userEmail ? `?email=${encodeURIComponent(userEmail)}` : ''}`}
-                className="flex-1 px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 text-sm font-medium text-center"
-              >
-                Reactivate Account
-              </Link>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 text-sm font-medium"
-              >
-                Back to Login
-              </button>
-            </div>
+            <Link
+              href={`/reactivate-profile${userEmail ? `?email=${encodeURIComponent(userEmail)}` : ''}`}
+              className="block w-full px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 text-sm font-medium text-center"
+            >
+              Reactivate Account
+            </Link>
           </div>
         )}
 
