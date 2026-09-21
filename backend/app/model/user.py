@@ -36,6 +36,7 @@ class ProfileDetails(BaseModel):
     deleted_at: datetime | None = None
     status: ProfileStatus
     days_remaining: int | None = None  # Only for deactivated_recoverable
+    grace_period_days: int
 
 class TokenPayload(BaseModel):
     sub: str | None = None

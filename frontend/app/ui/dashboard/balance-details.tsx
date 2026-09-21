@@ -2,6 +2,7 @@
 
 
 import clsx from 'clsx';
+import Link from 'next/link';
 import { CheckCircleIcon } from '@heroicons/react/24/outline';
 import { lusitana } from '@/app/ui/fonts';
 import { BalanceAmountDetails, BasicUserDetails, NotificationCategory, ParticipantSummary } from '@/app/lib/definitions';
@@ -64,18 +65,30 @@ function BalanceSummaryRow({
   const isSettled = amountOwed === 0;
 
   return (
-    <div className="flex flex-row items-center justify-between border-t py-4">
+    <div className="relative flex flex-row items-center justify-between rounded-lg border border-gray-200 px-4 py-4 transition-colors hover:border-blue-300 hover:bg-blue-50/40">
+      {/* Stretched link: an overlay rather than a wrapper, so the Settle Up button is
+          not nested inside an anchor. Siblings below sit above it via `relative`. */}
+      <Link
+        href={`/dashboard/balances/${userId}`}
+        aria-label={`View activity details with ${participantName}`}
+        className="absolute inset-0 rounded-lg"
+      />
       <p
         className={clsx(
-          `${lusitana.className} hidden text-xl text-gray-500 sm:block`,
+          `${lusitana.className} hidden text-xl sm:block`,
           colorClass,
         )}
       >
         {participantName}
         {label}
       </p>
-      <div className="flex items-center gap-4">
-        <p className={`${lusitana.className} truncate text-2xl font-medium md:text-base`}>
+      <div className="relative flex items-center gap-4">
+        <p
+          className={clsx(
+            `${lusitana.className} truncate text-2xl font-medium md:text-base`,
+            colorClass,
+          )}
+        >
           {formatBalanceAmount(amountOwed)}
         </p>
         {!isSettled && (
@@ -136,7 +149,12 @@ export default function BalanceDetails({
   const nameOf = (userId: string) =>
     participantDetailsMap.get(userId)?.name ?? 'Unknown user';
 
-  const balanceEntries = Object.entries(balanceData.balanceAmountPerUser);
+  // Settled pairs are retained as zero entries, so they accumulate over time. Sorting
+  // outstanding balances first keeps the rows that need action from being buried, with
+  // settled counterparties listed below as a record of who you are square with.
+  const balanceEntries = Object.entries(balanceData.balanceAmountPerUser).sort(
+    ([, a], [, b]) => (a === 0 ? 1 : 0) - (b === 0 ? 1 : 0),
+  );
 
   const handleSettleClick = (participantId: string, amountOwed: number) => {
     setSelectedBalance({ participantId, amountOwed });
@@ -186,7 +204,7 @@ export default function BalanceDetails({
         Balance Details
       </h2>
       <div className="flex grow flex-col justify-between rounded-xl bg-gray-50 p-4">
-        <div className="bg-white px-6">
+        <div className="space-y-3 bg-white px-6 py-4">
           {balanceEntries.length === 0 ? (
             // The balance sheet exists but is empty: everything owed has been settled.
             // Rendering nothing here would collapse the column and shift the rest of

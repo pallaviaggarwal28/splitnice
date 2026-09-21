@@ -3,9 +3,9 @@ Resolving user ids into display information for API responses.
 
 Every payload that references a user by id also carries that user's name, rather than
 leaving the client to look it up. The participants list a client could build a lookup
-from is derived from *current* balances, and settled pairs are pruned from it - so a
-counterparty who has settled up would have no entry, while the expense history still
-references them forever.
+from is derived from *current* balances and retains settled pairs at zero - but
+someone pruned before zero retention would have no entry, while the expense history
+still references them forever.
 
 A retired account resolves to a neutral placeholder with no email, because the address
 has been released and may now belong to a different person.

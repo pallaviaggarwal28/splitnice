@@ -111,15 +111,12 @@ export function LatestExpenseDetailsSkeleton() {
 
 export function BalanceByUserSkeleton() {
   return (
-    <div className="flex flex-row items-center justify-between border-b border-gray-100 py-4">
-      <div className="flex items-center">
-        <div className="mr-2 h-8 w-8 rounded-full bg-gray-200" />
-        <div className="min-w-0">
-          <div className="h-5 w-40 rounded-md bg-gray-200" />
-          <div className="mt-2 h-4 w-12 rounded-md bg-gray-200" />
-        </div>
+    <div className="flex flex-row items-center justify-between rounded-lg border border-gray-200 px-4 py-4">
+      <div className="h-6 w-40 rounded-md bg-gray-200" />
+      <div className="flex items-center gap-4">
+        <div className="h-6 w-16 rounded-md bg-gray-200" />
+        <div className="h-7 w-24 rounded-md bg-gray-200" />
       </div>
-      <div className="mt-2 h-4 w-12 rounded-md bg-gray-200" />
     </div>
   );
 }
@@ -131,7 +128,7 @@ export function BalanceDetailsSkeleton() {
     >
       <div className="mb-4 h-8 w-36 rounded-md bg-gray-100" />
       <div className="flex grow flex-col justify-between rounded-xl bg-gray-100 p-4">
-        <div className="bg-white px-6">
+        <div className="space-y-3 bg-white px-6 py-4">
           <BalanceByUserSkeleton />
           <BalanceByUserSkeleton />
           <BalanceByUserSkeleton />
@@ -168,6 +165,13 @@ export default function DashboardSkeleton() {
 export function ExpenseTableRowSkeleton() {
   return (
     <tr className="w-full border-b border-gray-100 last-of-type:border-none [&:first-child>td:first-child]:rounded-tl-lg [&:first-child>td:last-child]:rounded-tr-lg [&:last-child>td:first-child]:rounded-bl-lg [&:last-child>td:last-child]:rounded-br-lg">
+      {/* Actions */}
+      <td className="whitespace-nowrap py-3 pl-6 pr-2">
+        <div className="flex gap-2">
+          <div className="h-[38px] w-[38px] rounded bg-gray-100"></div>
+          <div className="h-[38px] w-[38px] rounded bg-gray-100"></div>
+        </div>
+      </td>
       {/* Description */}
       <td className="relative overflow-hidden whitespace-nowrap py-3 pl-6 pr-3">
         <div className="h-6 w-32 rounded bg-gray-100"></div>
@@ -175,6 +179,10 @@ export function ExpenseTableRowSkeleton() {
       {/* Paid by */}
       <td className="whitespace-nowrap px-3 py-3">
         <div className="h-6 w-24 rounded bg-gray-100"></div>
+      </td>
+      {/* Participants */}
+      <td className="whitespace-nowrap px-3 py-3">
+        <div className="h-6 w-28 rounded bg-gray-100"></div>
       </td>
       {/* Amount */}
       <td className="whitespace-nowrap px-3 py-3">
@@ -193,13 +201,6 @@ export function ExpenseTableRowSkeleton() {
       <td className="whitespace-nowrap px-3 py-3">
         <div className="h-6 w-24 rounded bg-gray-100"></div>
       </td>
-      {/* Actions */}
-      <td className="whitespace-nowrap py-3 pl-6 pr-3">
-        <div className="flex justify-end gap-3">
-          <div className="h-[38px] w-[38px] rounded bg-gray-100"></div>
-          <div className="h-[38px] w-[38px] rounded bg-gray-100"></div>
-        </div>
-      </td>
     </tr>
   );
 }
@@ -212,11 +213,17 @@ export function ExpenseTableSkeleton() {
           <table className="min-w-full text-gray-900">
             <thead className="rounded-lg text-left text-sm font-normal">
               <tr>
+                <th scope="col" className="relative py-3 pl-6 pr-3">
+                  <span className="sr-only">Actions</span>
+                </th>
                 <th scope="col" className="px-4 py-5 font-medium sm:pl-6">
                   Description
                 </th>
                 <th scope="col" className="px-3 py-5 font-medium">
                   Paid by
+                </th>
+                <th scope="col" className="px-3 py-5 font-medium">
+                  Participants
                 </th>
                 <th scope="col" className="px-3 py-5 font-medium">
                   Amount
@@ -229,9 +236,6 @@ export function ExpenseTableSkeleton() {
                 </th>
                 <th scope="col" className="px-3 py-5 font-medium">
                   Updated Date
-                </th>
-                <th scope="col" className="relative py-3 pl-6 pr-3">
-                  <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -313,6 +317,44 @@ export function ActionHistorySkeleton() {
             <div className="h-3 w-16 shrink-0 rounded-md bg-gray-100" />
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+export function SettlementHistorySkeleton() {
+  return (
+    <div className="w-full">
+      <div className={`${shimmer} relative mb-6 flex items-center gap-3 overflow-hidden`}>
+        <div className="h-11 w-11 shrink-0 rounded-full bg-gray-100" />
+        <div>
+          <div className="h-6 w-40 rounded-md bg-gray-100" />
+          <div className="mt-2 h-4 w-72 rounded-md bg-gray-100" />
+        </div>
+      </div>
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div
+            key={i}
+            className={`${shimmer} relative overflow-hidden rounded-xl bg-gray-50 p-4`}
+          >
+            <div className="h-4 w-28 rounded-md bg-gray-200" />
+            <div className="mt-3 h-7 w-20 rounded-md bg-gray-200" />
+          </div>
+        ))}
+      </div>
+      <div className={`${shimmer} relative overflow-hidden rounded-xl bg-gray-50 p-2 md:p-4`}>
+        <div className="rounded-lg bg-white p-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 border-b py-4 last-of-type:border-none">
+              <div className="h-4 w-28 shrink-0 rounded-md bg-gray-100" />
+              <div className="h-8 w-8 shrink-0 rounded-full bg-gray-100" />
+              <div className="h-4 flex-1 rounded-md bg-gray-100" />
+              <div className="h-4 w-16 shrink-0 rounded-md bg-gray-100" />
+              <div className="h-4 w-20 shrink-0 rounded-md bg-gray-100" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -47,11 +47,12 @@ export default function ExpenseTable({
         <table className="min-w-full text-gray-900">
           <thead className="rounded-lg text-left text-sm font-normal">
             <tr>
-              {!isFull && (
-                <th scope="col" className="relative py-3 pl-3 pr-3">
-                  <span className="sr-only">Actions</span>
-                </th>
-              )}
+              <th
+                scope="col"
+                className={`relative py-3 pr-3 ${isFull ? 'pl-6' : 'pl-3'}`}
+              >
+                <span className="sr-only">Actions</span>
+              </th>
               <th scope="col" className="px-4 py-5 font-medium sm:pl-6">
                 Description
               </th>
@@ -77,11 +78,6 @@ export default function ExpenseTable({
               <th scope="col" className="px-3 py-5 font-medium">
                 Updated Date
               </th>
-              {isFull && (
-                <th scope="col" className="relative py-3 pl-6 pr-3">
-                  <span className="sr-only">Actions</span>
-                </th>
-              )}
             </tr>
           </thead>
           <tbody className="bg-white">
@@ -90,14 +86,18 @@ export default function ExpenseTable({
                 key={expense.id}
                 className="w-full border-b py-3 text-sm last-of-type:border-none [&:first-child>td:first-child]:rounded-tl-lg [&:first-child>td:last-child]:rounded-tr-lg [&:last-child>td:first-child]:rounded-bl-lg [&:last-child>td:last-child]:rounded-br-lg"
               >
-                {!isFull && (
-                  <td className="whitespace-nowrap py-3 pl-3 pr-2">
-                    <div className="flex gap-2">
-                      <UpdateExpense id={expense.id} size="sm" />
-                      <DeleteExpense id={expense.id} size="sm" variant="latest" />
-                    </div>
-                  </td>
-                )}
+                <td
+                  className={`whitespace-nowrap py-3 pr-2 ${isFull ? 'pl-6' : 'pl-3'}`}
+                >
+                  <div className="flex gap-2">
+                    <UpdateExpense id={expense.id} size={isFull ? 'md' : 'sm'} />
+                    <DeleteExpense
+                      id={expense.id}
+                      size={isFull ? 'md' : 'sm'}
+                      variant={variant}
+                    />
+                  </div>
+                </td>
                 <td className="whitespace-nowrap py-3 pl-6 pr-3">
                   {expense.description}
                 </td>
@@ -133,14 +133,6 @@ export default function ExpenseTable({
                 <td className="whitespace-nowrap px-3 py-3">
                   {formatDateToLocal(expense.updatedDate)}
                 </td>
-                {isFull && (
-                  <td className="whitespace-nowrap py-3 pl-6 pr-3">
-                    <div className="flex justify-end gap-3">
-                      <UpdateExpense id={expense.id} />
-                      <DeleteExpense id={expense.id} variant="full" />
-                    </div>
-                  </td>
-                )}
               </tr>
             ))}
           </tbody>

@@ -101,3 +101,22 @@ class AuditLog(Base):
     __table_args__ = (
         Index("ix_audit_log_user_id_timestamp", "user_id", "timestamp"),
     )
+
+class Settlement(Base):
+    """A recorded payment between two users, settling part or all of their balance."""
+    __tablename__ = "settlements"
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid7)
+    # RESTRICT, like expenses: a settlement is a two-party financial record and must
+    # outlive either account. Retirement de-identifies the user row rather than deleting
+    # it, so these references stay valid and render as "Deleted user".
+    from_user_id: Mapped[user_id_foreign_key]
+    to_user_id: Mapped[user_id_foreign_key]
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    # Which of the two parties recorded it, so the history can say who settled.
+    settled_by_id: Mapped[user_id_foreign_key]
+    created_date: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_settlements_from_user", "from_user_id", "created_date"),
+        Index("ix_settlements_to_user", "to_user_id", "created_date"),
+    )

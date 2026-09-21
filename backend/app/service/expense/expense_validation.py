@@ -4,6 +4,7 @@ from fastapi import HTTPException
 import math
 from app.database.db_config import BalanceSheet, User
 from app.deps import SessionDep
+from app.config import EPSILON
 
 async def validate_participants_in_expense(participants: list[UUID], paid_by_id: UUID, currentLoggedInUser: User):
     # Normalised to str: participants are UUIDs and the ids compared against them come
@@ -91,6 +92,14 @@ async def validate_settlement_amount(amount: float, actual_balance: float):
         raise HTTPException(
             status_code=400,
             detail="Settlement amount must be positive"
+        )
+
+    # A settled pair is now retained as a zero entry rather than removed, so this is
+    # where "nothing left to settle" is caught.
+    if abs(actual_balance) < EPSILON:
+        raise HTTPException(
+            status_code=400,
+            detail="This balance is already settled"
         )
 
     # Check amount doesn't exceed actual balance

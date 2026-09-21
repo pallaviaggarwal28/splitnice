@@ -7,7 +7,7 @@ from app.model.audit import RecentActionHistory
 from app.deps import CurrentUser, SessionDep, SuperUser
 from app.cache import get_participants_details
 from app.service.expense.expense_calculation import get_outstanding_balance
-from app.config import BALANCE_THRESHOLD
+from app.config import BALANCE_THRESHOLD, settings
 from uuid import UUID
 
 router = APIRouter()
@@ -67,7 +67,8 @@ async def load_profile_details(db: SessionDep, current_user: CurrentUser):
         is_active=user.is_active,
         deleted_at=user.deleted_at,
         status=status,
-        days_remaining=days_remaining
+        days_remaining=days_remaining,
+        grace_period_days=settings.grace_period_days
     )
 
 @router.get("/participants", response_model = list[UserDetails])

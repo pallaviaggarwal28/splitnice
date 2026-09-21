@@ -16,7 +16,6 @@ export default function ExpenseErrorBanner({ formState, isEditing }: ExpenseErro
   // Amber for anything the user can still act on - their own input, or a rejection the
   // backend explained. Red is reserved for a failure that cost them their input.
   const isFatal = formState.errorType === 'fatal';
-  const splitErrors = formState.amountOwnedPerParticipant;
 
   return (
     <div className={`rounded-lg border p-4 ${
@@ -27,21 +26,11 @@ export default function ExpenseErrorBanner({ formState, isEditing }: ExpenseErro
           isFatal ? 'text-red-600' : 'text-yellow-600'
         }`} />
         <div className="flex-1">
-          <h3 className={`mb-2 text-sm font-medium ${
+          <h3 className={`text-sm font-medium ${
             isFatal ? 'text-red-800' : 'text-yellow-800'
           }`}>
             {formState.error}
           </h3>
-
-          {Array.isArray(splitErrors) && (
-            <ul className={`list-inside list-disc space-y-1 text-sm ${
-              isFatal ? 'text-red-700' : 'text-yellow-700'
-            }`}>
-              {splitErrors.map((error, index) => (
-                <li key={index}>{error}</li>
-              ))}
-            </ul>
-          )}
 
           {isFatal && (
             <p className="mt-2 text-xs text-red-600">

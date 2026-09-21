@@ -120,7 +120,7 @@ async def authenticate_user(username: str, password: str, db: SessionDep):
         if profile_status == ProfileStatus.DEACTIVATED_RECOVERABLE:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Account is deactivated. You can recover your profile within {days_remaining} days."
+                detail=f"Account is deactivated. You can recover your profile within {days_remaining} {'day' if days_remaining == 1 else 'days'}."
             )
         elif profile_status == ProfileStatus.DEACTIVATED_EXPIRED:
             raise HTTPException(

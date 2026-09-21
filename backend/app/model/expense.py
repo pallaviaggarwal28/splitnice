@@ -15,9 +15,9 @@ class ParticipantSummary(BaseModel):
 
     Names are denormalised into every payload that references a user, rather than
     left for the client to look up. The participants list is derived from *current*
-    balances and settled pairs are pruned from it, so a client-side lookup table
-    would have no entry for someone who has settled up and left - while the expense
-    history still references them forever.
+    balances and settled pairs are retained in it at zero, so a client-side lookup
+    table would have no entry for someone who was pruned before zero retention -
+    while the expense history still references them forever.
 
     `email` is None for a retired account: the address has been released and may now
     belong to someone else entirely.
@@ -91,3 +91,42 @@ class FinalBalanceResponse(BaseModel):
     total_balance_amount: float
     amount_owed_to_me: float
     amount_i_owe: float
+
+class STATEMENT_ENTRY_TYPE(str, Enum):
+    EXPENSE = "Expense"
+    SETTLEMENT = "Settlement"
+
+class StatementEntry(BaseModel):
+    """
+    One line of the running account between two users.
+
+    `amount_owed_change` is signed from the requesting user's perspective: positive
+    means the other user came to owe them more. `total_balance_to_be_settled` is the
+    pairwise balance after this line, so the last entry matches the stored balance.
+    """
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    entry_type: STATEMENT_ENTRY_TYPE
+    id: UUID
+    description: str
+    date: datetime
+    # Full expense amount, or the payment amount for a settlement.
+    total_transaction_amount: float
+    amount_owed_change: float
+    total_balance_to_be_settled: float
+    # Present only for expenses.
+    paid_by: ParticipantSummary | None = None
+    # Present only for settlements: who recorded the payment.
+    settled_by: ParticipantSummary | None = None
+
+class SettlementHistoryResponse(BaseModel):
+    """
+    `total_share_to_pay` is netted from the requesting user's viewpoint - positive
+    means the other user came to owe them. `total_settled_amount` is money that
+    changed hands, which reads the same to both parties and is never negative.
+    """
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    other_user: ParticipantSummary
+    balance_to_settle: float
+    total_share_to_pay: float
+    total_settled_amount: float
+    entries: list[StatementEntry] = []

@@ -7,7 +7,7 @@ from app.database.user_queries import get_user_by_email_including_inactive
 from app.service.auth import verify_access_token
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
 SessionLocal = sessionmaker(autocommit = False, autoflush = False, bind=engine)
 
 def get_db():

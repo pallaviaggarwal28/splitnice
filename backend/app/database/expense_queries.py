@@ -1,8 +1,8 @@
 from uuid import UUID
 from fastapi import HTTPException
-from app.database.db_config import BalanceSheet, Expense
+from app.database.db_config import BalanceSheet, Expense, Settlement
 from app.model.expense import CreateExpenseRequest, UpdateExpenseRequest
-from sqlalchemy import func, or_, update
+from sqlalchemy import and_, func, or_, update
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, load_only
@@ -158,3 +158,64 @@ async def get_participant_details_per_user(user_id: UUID, db: Session):
     db_statement = select(BalanceSheet).options(load_only(BalanceSheet.user_id, BalanceSheet.balance_amount_per_user)).where(BalanceSheet.user_id == user_id)
     db_items = db.scalars(db_statement).all()
     return db_items
+
+
+def record_settlement(
+    from_user_id: UUID,
+    to_user_id: UUID,
+    amount: float,
+    settled_by_id: UUID,
+    db: Session,
+) -> Settlement:
+    """
+    Stage a settlement row. The caller commits, so the payment and the balance update
+    it accounts for land in the same transaction.
+    """
+    settlement = Settlement(
+        from_user_id=from_user_id,
+        to_user_id=to_user_id,
+        amount=amount,
+        settled_by_id=settled_by_id,
+    )
+    db.add(settlement)
+    return settlement
+
+
+async def get_settlements_between_users(user_id: UUID, other_user_id: UUID, db: Session):
+    """Every settlement between the pair, in either direction, oldest first."""
+    return db.scalars(
+        select(Settlement)
+        .where(
+            or_(
+                and_(Settlement.from_user_id == user_id, Settlement.to_user_id == other_user_id),
+                and_(Settlement.from_user_id == other_user_id, Settlement.to_user_id == user_id),
+            )
+        )
+        .order_by(Settlement.created_date)
+    ).all()
+
+
+async def get_expenses_between_users(user_id: UUID, other_user_id: UUID, db: Session):
+    """
+    Expenses that move the balance between these two specifically.
+
+    A pairwise delta exists only when one of them paid and the other owes a share, so
+    an expense they merely both attended - each settling with a third payer - is
+    correctly excluded.
+    """
+    return db.scalars(
+        select(Expense)
+        .where(
+            or_(
+                and_(
+                    Expense.paid_by_id == user_id,
+                    Expense.amount_owned_per_participant[str(other_user_id)] != None,
+                ),
+                and_(
+                    Expense.paid_by_id == other_user_id,
+                    Expense.amount_owned_per_participant[str(user_id)] != None,
+                ),
+            )
+        )
+        .order_by(Expense.created_date)
+    ).all()

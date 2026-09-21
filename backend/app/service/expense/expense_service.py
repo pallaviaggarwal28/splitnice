@@ -1,9 +1,9 @@
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
-from app.model.expense import BalanceDetailsResponse, CreateExpenseRequest, ExpenseBase, PaginatedExpenseResponse, SettleUpExpense, SettleUpResponse, ExpenseResponse, UpdateExpenseRequest, FinalBalanceResponse
-from app.database.expense_queries import create_expense, delete_expense_and_balance_sheet, get_all_expenses, get_all_expenses_for_user, get_balance_details_by_user_id, get_balance_sheets_by_user_ids, get_expenses_paid_by_user, get_expense_by_expense_id, get_latest_expenses_for_user, update_expense_and_balance_sheet, upsert_balance_sheets
+from app.model.expense import BalanceDetailsResponse, CreateExpenseRequest, ExpenseBase, PaginatedExpenseResponse, SettleUpExpense, SettleUpResponse, ExpenseResponse, UpdateExpenseRequest, FinalBalanceResponse, SettlementHistoryResponse, StatementEntry, STATEMENT_ENTRY_TYPE
+from app.database.expense_queries import create_expense, delete_expense_and_balance_sheet, get_all_expenses, get_all_expenses_for_user, get_balance_details_by_user_id, get_balance_sheets_by_user_ids, get_expenses_between_users, get_expenses_paid_by_user, get_expense_by_expense_id, get_latest_expenses_for_user, get_settlements_between_users, record_settlement, update_expense_and_balance_sheet, upsert_balance_sheets
 from app.service.expense.expense_validation import check_for_duplicate_participants, validate_participants_amount, validate_percentage_amount, validate_settle_up_users, validate_participants_in_expense, validate_user_can_modify_expense, validate_user_can_view_expense, validate_users_exist_in_system, validate_total_amount, validate_settle_up_authorization, validate_settlement_amount, validate_expense_between_users
-from app.service.expense.expense_calculation import apply_balance_deltas, compute_balance_deltas_for_expense, merge_balance_deltas, settle_balance, show_balance
+from app.service.expense.expense_calculation import apply_balance_deltas, compute_balance_deltas_for_expense, merge_balance_deltas, pairwise_expense_delta, settle_balance, show_balance
 from app.util.user_display import resolve_participants, to_participant_summary
 from app.database.user_queries import get_users_by_ids
 from app.cache import refresh_participant_caches
@@ -233,10 +233,17 @@ async def settle_up_expense(
 
     # Persist updates
     await upsert_balance_sheets(updated_balance_sheets, db)
+    record_settlement(
+        from_user_id=from_user_id,
+        to_user_id=to_user_id,
+        amount=amount_to_settle,
+        settled_by_id=current_user.id,
+        db=db,
+    )
     db.commit()
 
-    # A full settlement prunes the pair from both sheets, so both parties' cached
-    # participant lists are now stale.
+    # Settling no longer removes the pair from either sheet, so the participant sets are
+    # unchanged. Refreshed anyway to keep the cached balances in step with the write.
     await refresh_participant_caches([from_user_id, to_user_id], db)
 
     users_by_id = await get_users_by_ids([from_user_id, to_user_id], db)
@@ -289,3 +296,78 @@ async def delete_expense(expense_id: UUID, db: SessionDep, current_user: Current
 
     await delete_expense_and_balance_sheet(existing, balance_sheets, db)
     await refresh_participant_caches(deltas.keys(), db)
+
+
+@router.get("/settlement-history/{other_user_id}", response_model=SettlementHistoryResponse)
+async def get_settlement_history(
+    other_user_id: UUID,
+    db: SessionDep,
+    current_user: CurrentUser
+) -> SettlementHistoryResponse:
+    """
+    Running account statement between the current user and one other user.
+
+    Expenses and settlements are interleaved by date with a running balance, like a
+    bank statement. Settlements are deliberately not allocated to specific expenses:
+    a partial payment simply moves the balance.
+    """
+    if other_user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot view a settlement history with yourself")
+
+    await validate_users_exist_in_system([other_user_id], db)
+
+    expenses = await get_expenses_between_users(current_user.id, other_user_id, db)
+    settlements = await get_settlements_between_users(current_user.id, other_user_id, db)
+
+    referenced_ids = {other_user_id, current_user.id}
+    referenced_ids.update(expense.paid_by_id for expense in expenses)
+    referenced_ids.update(settlement.settled_by_id for settlement in settlements)
+    users_by_id = await get_users_by_ids(referenced_ids, db)
+
+    rows: list[tuple] = []
+    total_share_to_pay = 0.0
+    for expense in expenses:
+        amount_owed_change = pairwise_expense_delta(
+            paid_by_id=expense.paid_by_id,
+            amount_owned_per_participant=expense.amount_owned_per_participant or {},
+            user_id=current_user.id,
+            other_user_id=other_user_id,
+        )
+        total_share_to_pay += amount_owed_change
+        rows.append((expense.created_date, STATEMENT_ENTRY_TYPE.EXPENSE, expense, amount_owed_change))
+
+    total_settled_amount = 0.0
+    for settlement in settlements:
+        # A payment reduces what the payer owes, so it moves the balance towards the payer.
+        amount_owed_change = settlement.amount if settlement.from_user_id == current_user.id else -settlement.amount
+        # Money changing hands reads the same to both parties, so the total is never
+        # negative regardless of who paid whom.
+        total_settled_amount += settlement.amount
+        rows.append((settlement.created_date, STATEMENT_ENTRY_TYPE.SETTLEMENT, settlement, amount_owed_change))
+
+    rows.sort(key=lambda row: row[0])
+
+    entries: list[StatementEntry] = []
+    total_balance_to_be_settled = 0.0
+    for created_date, entry_type, record, amount_owed_change in rows:
+        total_balance_to_be_settled = round(total_balance_to_be_settled + amount_owed_change, 2)
+        is_expense = entry_type is STATEMENT_ENTRY_TYPE.EXPENSE
+        entries.append(StatementEntry(
+            entry_type=entry_type,
+            id=record.id,
+            description=record.description if is_expense else "Settled up",
+            date=created_date,
+            total_transaction_amount=record.amount,
+            amount_owed_change=amount_owed_change,
+            total_balance_to_be_settled=total_balance_to_be_settled,
+            paid_by=to_participant_summary(users_by_id[record.paid_by_id]) if is_expense else None,
+            settled_by=None if is_expense else to_participant_summary(users_by_id[record.settled_by_id]),
+        ))
+
+    return SettlementHistoryResponse(
+        other_user=to_participant_summary(users_by_id[other_user_id]),
+        balance_to_settle=total_balance_to_be_settled,
+        total_share_to_pay=round(total_share_to_pay, 2),
+        total_settled_amount=round(total_settled_amount, 2),
+        entries=entries,
+    )

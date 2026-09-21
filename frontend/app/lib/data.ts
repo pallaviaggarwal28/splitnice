@@ -6,6 +6,7 @@ import {
   ProfileDetails,
   PaginatedExpenseResponse,
   SettleUpResponse,
+  SettlementHistory,
   RecentActionHistory
 } from './definitions';
 import { ApiResponse, createApiError, parseError } from './errors';
@@ -275,4 +276,12 @@ async function validateApiResponse<T>(response: Response): Promise<ApiResponse<T
     const apiError = parseError(error);
     return [null, apiError];
   }
+}
+
+export async function fetchSettlementHistory(otherUserId: string) {
+  const response = await apiFetch(`/expenses/settlement-history/${otherUserId}`, {
+    method: 'GET',
+    next: { tags: ['expenses', 'balance'] },
+  });
+  return await validateApiResponse<SettlementHistory>(response)
 }

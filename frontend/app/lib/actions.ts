@@ -9,6 +9,8 @@ import { revalidateTag, revalidatePath } from 'next/cache'
 import { ExpenseFormState, SplitStrategy, UpdatePasswordMode, NotificationCategory } from './definitions';
 import { ApiError, authErrorClassification, isUnrecoverableError, LoginErrorType } from './errors';
 
+const VALIDATION_ERROR_MESSAGE = 'Please fix the validation errors'
+
 const ExpenseValidationSchema = z.object({
   description: z.string().min(1, { error: "Description is required" }),
   amount: z.number({ error: "Amount is required" }).gt(0, { error: "Please enter a valid amount" }),
@@ -129,7 +131,7 @@ export async function authenticate(
     const fieldErrors = z.flattenError(loginValidation.error).fieldErrors;
     return {
       type: 'validation',
-      message: 'Please fix the validation errors below',
+      message: VALIDATION_ERROR_MESSAGE,
       fieldErrors,
     };
   }
@@ -192,7 +194,7 @@ export async function signup(
     const fieldErrors = z.flattenError(signupValidation.error).fieldErrors;
     return {
       type: 'validation',
-      message: 'Please fix the validation errors above',
+      message: VALIDATION_ERROR_MESSAGE,
       fieldErrors,
     };
   }
@@ -276,7 +278,7 @@ export async function createExpense(selectedParticipantIds: string[], paidById: 
   })
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors
-    return { ...fieldErrors, error: "Please fix the validation errors", errorType: 'validation' }
+    return { ...fieldErrors, error: VALIDATION_ERROR_MESSAGE, errorType: 'validation' }
   }
 
   const createExpenseData = fieldValidations.data
@@ -287,7 +289,7 @@ export async function createExpense(selectedParticipantIds: string[], paidById: 
     formData,
   )
   if (split.errors) {
-    return { amountOwnedPerParticipant: split.errors, error: "Please fix the split amount errors below", errorType: 'validation' }
+    return { amountOwnedPerParticipant: split.errors, error: VALIDATION_ERROR_MESSAGE, errorType: 'validation' }
   }
 
   const createExpenseRequest = {
@@ -329,7 +331,7 @@ export async function updateExpense(
   })
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors
-    return { ...fieldErrors, error: "Please fix the validation errors below", errorType: 'validation' }
+    return { ...fieldErrors, error: VALIDATION_ERROR_MESSAGE, errorType: 'validation' }
   }
 
   const updateExpenseData = fieldValidations.data
@@ -340,7 +342,7 @@ export async function updateExpense(
     formData,
   )
   if (split.errors) {
-    return { amountOwnedPerParticipant: split.errors, error: "Please fix the split amount errors below", errorType: 'validation' }
+    return { amountOwnedPerParticipant: split.errors, error: VALIDATION_ERROR_MESSAGE, errorType: 'validation' }
   }
 
   const updateExpenseRequest = {
@@ -546,7 +548,7 @@ export async function updatePasswordWithValidation(
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors;
     return {
       fieldErrors,
-      error: "Please fix the validation errors below",
+      error: VALIDATION_ERROR_MESSAGE,
       proceedWithUpdate: false
     };
   }

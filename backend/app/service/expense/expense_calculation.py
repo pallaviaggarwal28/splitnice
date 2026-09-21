@@ -76,7 +76,7 @@ async def apply_balance_deltas(
     Apply balance deltas to user balance sheets.
 
     Fetches existing balance sheets for affected users, applies deltas, handles rounding,
-    and prunes settled balances (amount < EPSILON).
+    and flattens settled balances (amount < EPSILON) to an exact zero, keeping the pair.
 
     Args:
         deltas: {user_id: {other_user_id: delta_amount}}
@@ -102,11 +102,11 @@ async def apply_balance_deltas(
             current_balance = current_balances.get(other_user_id, 0.0)
             new_balance = round(current_balance + delta_amount, 2)
 
-            # Prune settled pairs (when balance is near zero)
-            if abs(new_balance) < EPSILON:
-                current_balances.pop(other_user_id, None)
-            else:
-                current_balances[other_user_id] = new_balance
+            # Settled pairs are kept as an exact zero rather than dropped, so a settled
+            # counterparty still shows in balance details and stays available in the
+            # participants list. Stored as 0.0, not the residual, because the UI tests
+            # for an exact zero.
+            current_balances[other_user_id] = 0.0 if abs(new_balance) < EPSILON else new_balance
 
         # Create updated balance sheet
         updated_sheets.append(BalanceSheet(
@@ -148,12 +148,8 @@ async def adjust_balance(existing_balance_sheet: BalanceSheet, other_user_id: UU
     other_user_key = str(other_user_id)
     new_balance = round(existing_balance_details[other_user_key] + amount, 2)
 
-    # Prune the pair once it is settled, so a fully repaid counterparty stops showing
-    # up as a zero-value row. Matches the pruning rule in apply_balance_deltas.
-    if abs(new_balance) < EPSILON:
-        existing_balance_details.pop(other_user_key, None)
-    else:
-        existing_balance_details[other_user_key] = new_balance
+    # Kept as an exact zero once settled. Matches the rule in apply_balance_deltas.
+    existing_balance_details[other_user_key] = 0.0 if abs(new_balance) < EPSILON else new_balance
 
     return BalanceSheet(
         user_id=existing_balance_sheet.user_id,
@@ -223,3 +219,23 @@ async def get_outstanding_balance(user_id: UUID, session: SessionDep) -> float:
         for amount in existing_balance_sheet.balance_amount_per_user.values()
         if abs(amount) > BALANCE_THRESHOLD
     )
+
+
+def pairwise_expense_delta(
+    paid_by_id: UUID,
+    amount_owned_per_participant: dict[str, float],
+    user_id: UUID,
+    other_user_id: UUID
+) -> float:
+    """
+    How much this one expense moved the balance between two users.
+
+    Signed from user_id's perspective: positive means other_user_id owes user_id more
+    because of it. Derived from the same maths that wrote the balance sheets, so a
+    statement built from these deltas reconciles with the stored balance.
+    """
+    deltas = compute_balance_deltas_for_expense(
+        paid_by_id=str(paid_by_id),
+        amount_owned_per_participant=amount_owned_per_participant
+    )
+    return round(deltas.get(str(user_id), {}).get(str(other_user_id), 0.0), 2)

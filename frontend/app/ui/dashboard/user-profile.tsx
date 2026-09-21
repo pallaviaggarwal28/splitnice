@@ -2,7 +2,7 @@
 import { ProfileDetails } from '@/app/lib/definitions';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { handleDeactivateProfile, handleUpdateName } from '@/app/lib/actions';
 import { formatDateToLocal } from '@/app/lib/utils';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
@@ -25,6 +25,21 @@ export default function UserProfile({ profileData, actionHistory }: UserProfileP
   const [deactivateError, setDeactivateError] = useState<{ message: string; blockedByBalance: boolean } | null>(null);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // `cacheComponents` wraps each route segment in a hidden <Activity> boundary, so
+  // navigating away from this page does NOT unmount it - the tree is kept alive to
+  // preserve its state, and returning shows the very same instance. Left alone, the
+  // "View balances" link would therefore send the user off to settle up and then hand
+  // them back a still-open dialog reporting a balance they have just cleared.
+  // Activity does tear effects down while a segment is hidden, so this cleanup is the
+  // hook for "the user has left": dismiss the dialog while it is off screen, which
+  // also avoids the flash a reset-on-return would produce.
+  useEffect(() => {
+    return () => {
+      setShowConfirmDeactivate(false);
+      setDeactivateError(null);
+    };
+  }, []);
 
   const handleNameChange = async () => {
     if (editedName.trim() === profileData.name) {
@@ -198,7 +213,7 @@ export default function UserProfile({ profileData, actionHistory }: UserProfileP
               <ConfirmationDialog
                 isOpen={showConfirmDeactivate}
                 title="Deactivate Profile?"
-                description="This action will deactivate your account. You have 30 days to recover your profile. You will be logged out immediately."
+                description={`This action will deactivate your account. You have ${profileData.gracePeriodDays} ${profileData.gracePeriodDays === 1 ? 'day' : 'days'} to recover your profile. You will be logged out immediately.`}
                 confirmLabel="Yes, Deactivate"
                 cancelLabel="Cancel"
                 onConfirm={handleDeactivate}

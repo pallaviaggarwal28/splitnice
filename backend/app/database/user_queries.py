@@ -7,6 +7,7 @@ from app import config
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update, delete, text
 from datetime import datetime, timedelta
+from math import ceil
 import logging
 import uuid
 
@@ -308,12 +309,14 @@ def get_user_profile_status(user: User) -> tuple[ProfileStatus, int | None]:
         )
     
     deletion_deadline = user.deleted_at + timedelta(days=config.settings.grace_period_days)
-    days_remaining = (deletion_deadline - datetime.now()).days
-    
-    if days_remaining > 0:
-        return ProfileStatus.DEACTIVATED_RECOVERABLE, days_remaining
-    else:
+    remaining = deletion_deadline - datetime.now()
+
+    if remaining <= timedelta(0):
         return ProfileStatus.DEACTIVATED_EXPIRED, None
+
+    # Rounded up: timedelta.days truncates, so a few hours left would report as 0.
+    days_remaining = ceil(remaining.total_seconds() / 86400)
+    return ProfileStatus.DEACTIVATED_RECOVERABLE, days_remaining
 
 
 async def get_retirement_candidates(db: Session) -> list[User]:

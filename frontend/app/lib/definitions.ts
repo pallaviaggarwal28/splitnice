@@ -79,6 +79,7 @@ export type ProfileDetails = {
   deletedAt?: string | null;
   status: ProfileStatus;
   daysRemaining?: number | null;
+  gracePeriodDays: number;
 }
 
 export type BalanceAmountDetails = {
@@ -176,3 +177,36 @@ export type RecentActionHistory = {
   lastReactivate?: string | null;
   recentActions: AuditLogEntry[];
 };
+
+export enum StatementEntryType {
+  EXPENSE = "Expense",
+  SETTLEMENT = "Settlement",
+}
+
+/**
+ * One line of the running account between two users.
+ *
+ * `amountOwedChange` is signed from the viewing user's perspective: positive means the
+ * other user came to owe them more. `totalBalanceToBeSettled` is the pairwise balance
+ * after this line.
+ */
+export type StatementEntry = {
+  entryType: StatementEntryType;
+  id: string;
+  description: string;
+  date: string;
+  /** Full expense amount, or the payment amount for a settlement. */
+  totalTransactionAmount: number;
+  amountOwedChange: number;
+  totalBalanceToBeSettled: number;
+  paidBy?: ParticipantSummary | null;
+  settledBy?: ParticipantSummary | null;
+}
+
+export type SettlementHistory = {
+  otherUser: ParticipantSummary;
+  balanceToSettle: number;
+  totalShareToPay: number;
+  totalSettledAmount: number;
+  entries: StatementEntry[];
+}

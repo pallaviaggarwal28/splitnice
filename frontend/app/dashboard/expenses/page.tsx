@@ -6,6 +6,8 @@ import { ExpenseTableSkeleton } from '@/app/ui/skeletons';
 import { fetchAllExpenses } from '@/app/lib/data';
 import { isNotFoundError } from '@/app/lib/errors';
 import Pagination from '@/app/ui/expenses/pagination';
+import DataSync from '@/app/ui/common/data-sync';
+import { revalidateDashboardData } from '@/app/lib/actions';
 
 async function AllExpenses({ page }: { page: number }) {
     const [data, expensesError] = await fetchAllExpenses(page);
@@ -41,6 +43,7 @@ export default async function Page({
 }) {
     const resolvedParams = await searchParams;
     const currentPage = Number(resolvedParams?.page) || 1;
+    const pageRefreshTimestamp = Date.now();
 
     return (
         <main>
@@ -50,7 +53,11 @@ export default async function Page({
                     { label: 'Expenses', href: '/dashboard/expenses', active: true },
                 ]}
             />
-            <div className="mt-4 flex items-center justify-end gap-2">
+            <div className="mt-4 flex items-center justify-between gap-2">
+                <DataSync
+                    onRefresh={revalidateDashboardData}
+                    pageRefreshTimestamp={pageRefreshTimestamp}
+                />
                 <CreateExpense />
             </div>
             <div className="mt-6 flow-root">
