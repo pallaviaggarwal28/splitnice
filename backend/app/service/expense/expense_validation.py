@@ -2,12 +2,19 @@ from uuid import UUID
 from app.database.user_queries import check_user_id_exists
 from fastapi import HTTPException
 import math
-from app.database.db_config import BalanceSheet
+from app.database.db_config import BalanceSheet, User
 from app.deps import SessionDep
 
-async def validate_users_exist_in_system(user_ids: list[UUID], db: SessionDep, current_logged_in_user_id: UUID):
-    if len(user_ids) == 1 and user_ids[0] == current_logged_in_user_id:
-        raise HTTPException(status_code=400, detail="You cannot add an expense only for yourself")
+async def validate_participants_in_expense(participants: list[UUID], paid_by_id: UUID, currentLoggedInUser: User):
+    # Normalised to str: participants are UUIDs and the ids compared against them come
+    # from str(), which never compares equal to a UUID.
+    participants_in_expense = {str(paid_by_id), *(str(participant) for participant in participants)}
+    if str(currentLoggedInUser.id) not in participants_in_expense and not currentLoggedInUser.is_superuser:
+        raise HTTPException(status_code=403, detail="You are not allowed to create this expense")
+    if len(participants) == 1 and participants[0] == paid_by_id:
+        raise HTTPException(status_code=400, detail="You cannot add the expense for yourself")
+
+async def validate_users_exist_in_system(user_ids: list[UUID], db: SessionDep):
     for user_id in user_ids:
         await validate_user_exists_in_system(user_id, db)
 
@@ -69,6 +76,14 @@ async def validate_settle_up_authorization(from_user_id: UUID, to_user_id: UUID,
             status_code=403,
             detail="You can only settle balance involving yourself"
         )
+
+async def validate_settle_up_users(from_user_id: UUID, to_user_id: UUID):
+     """Ensure both user ids are not same."""
+     if from_user_id == to_user_id:
+        raise HTTPException(
+                    status_code=400,
+                    detail="Bad Request. You cannot settle expense with yourself."
+                )
 
 async def validate_settlement_amount(amount: float, actual_balance: float):
     """Validate settlement amount doesn't exceed actual balance."""

@@ -17,13 +17,11 @@ export default function LatestExpenseDetails({
 }: LatestExpenseDetailsProps) {
   const [data, expensesError] = use(expenseDetails);
 
-  // Handle 404 (no expenses) - don't show section
-  if (isNotFoundError(expensesError)) {
-    return null;
-  }
+  // A 404 means there are no expenses to list, which is an empty state rather than a
+  // failure - the caller only renders this section for users who have had expenses.
+  const hasNoExpenses = isNotFoundError(expensesError);
 
-  // Handle other errors
-  if (expensesError || !data) {
+  if (!hasNoExpenses && (expensesError || !data)) {
     return (
       <ErrorState
         message="Failed to load expenses"
@@ -33,11 +31,6 @@ export default function LatestExpenseDetails({
   }
 
   const expenses = data ?? [];
-
-  // No expenses to display
-  if (expenses.length === 0) {
-    return null;
-  }
 
   return (
     <div className="w-full md:col-span-4">
@@ -52,7 +45,22 @@ export default function LatestExpenseDetails({
           View all &rarr;
         </Link>
       </div>
-      <ExpenseTable expenses={expenses} variant="latest" />
+      {expenses.length === 0 ? (
+        // Reachable for a returning user who has removed every expense. Rendering
+        // nothing would collapse the column and pull the balances across, which reads
+        // as a fault rather than an empty list.
+        <div className="flex grow flex-col items-center gap-3 rounded-xl bg-gray-50 px-6 py-10 text-center">
+          <p className="text-sm text-gray-500">No expenses to show yet.</p>
+          <Link
+            href="/dashboard/expenses/create"
+            className="flex h-10 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+          >
+            Create an expense
+          </Link>
+        </div>
+      ) : (
+        <ExpenseTable expenses={expenses} variant="latest" />
+      )}
     </div>
   );
 }

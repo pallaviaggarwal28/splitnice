@@ -5,14 +5,20 @@ from starlette.middleware.cors import CORSMiddleware
 from app.service.expense import expense_service
 from app.database.db_config import engine
 from sqlalchemy.orm import Session
-from app.service.pre_start_setup import init_db
+from app.database.migration import run_migrations_to_head
+from app.service.pre_start_setup import seed_admin_user
 from app.config import settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Development only. In production, migrations run in a dedicated oneshot unit
+    # See the Deployment section of README.md.
+    if settings.environment != "production":
+        run_migrations_to_head()
+
     with Session(engine) as session:
-        await init_db(session)
+        await seed_admin_user(session)
         # await load_user_data_cache(session)
         # await load_all_participant_data(session)
     yield

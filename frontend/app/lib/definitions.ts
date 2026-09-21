@@ -34,6 +34,42 @@ export enum UpdatePasswordMode {
   REACTIVATE = "reactivate",
 }
 
+export enum NotificationCategory {
+  PASSWORD_UPDATED = 'PASSWORD_UPDATED',
+  ACCOUNT_REACTIVATED = 'ACCOUNT_REACTIVATED',
+  SIGNUP_SUCCESS = 'SIGNUP_SUCCESS',
+  ACCOUNT_DEACTIVATED = 'ACCOUNT_DEACTIVATED',
+  SESSION_EXPIRED = 'SESSION_EXPIRED',
+  BALANCE_SETTLED = 'BALANCE_SETTLED',
+}
+
+export const NOTIFICATION_CONFIG = {
+  [NotificationCategory.PASSWORD_UPDATED]: {
+    type: 'success' as const,
+    message: 'Your password has been updated successfully.',
+  },
+  [NotificationCategory.ACCOUNT_REACTIVATED]: {
+    type: 'success' as const,
+    message: 'Your account has been reactivated. Please log in with your new password.',
+  },
+  [NotificationCategory.SIGNUP_SUCCESS]: {
+    type: 'success' as const,
+    message: 'Your account has been created. Please log in to continue.',
+  },
+  [NotificationCategory.ACCOUNT_DEACTIVATED]: {
+    type: 'info' as const,
+    message: 'Your account has been deactivated.',
+  },
+  [NotificationCategory.SESSION_EXPIRED]: {
+    type: 'warning' as const,
+    message: 'Your session has expired or could not be found. Please log in again.',
+  },
+  [NotificationCategory.BALANCE_SETTLED]: {
+    type: 'success' as const,
+    message: 'Settlement recorded. Your balances have been updated.',
+  },
+} as const;
+
 export type ProfileDetails = {
   id: string;
   name: string;
@@ -90,7 +126,11 @@ export type ExpenseFormState = {
   amountOwnedPerParticipant?: string[];
   success?: boolean;
   error?: string;
-  errorType?: 'validation' | 'error';
+  // 'validation' - fields are wrong; 'rejected' - the backend refused a well-formed
+  // request, e.g. a business rule; 'fatal' - the request could not be completed at
+  // all. Only 'fatal' discards what the user typed, because only then is retyping it
+  // the fastest way forward.
+  errorType?: 'validation' | 'rejected' | 'fatal';
 };
 
 export type PaginatedExpenseResponse = {

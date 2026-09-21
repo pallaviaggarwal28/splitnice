@@ -2,6 +2,8 @@ import ExpenseForm from '@/app/ui/expenses/expense-form';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import { updateExpense } from '@/app/lib/actions';
 import { fetchExpenseById, getAllParticipants, getCurrentLoggedInUser } from '@/app/lib/data';
+import { authErrorClassification } from '@/app/lib/errors';
+import SessionExpired from '@/app/ui/common/session-expired';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
@@ -19,6 +21,13 @@ export default async function Page({
   const [expense, expenseError] = await fetchExpenseById(id);
   const [allParticipants, participantsError] = await getAllParticipants();
   const [currentLoggedInUser, userError] = await getCurrentLoggedInUser();
+
+  // Checked before notFound(), so a lapsed session is not reported as a missing
+  // expense. expenseError is deliberately not classified: a 403 there means the user
+  // is not a party to this expense, which is a genuine authorisation failure.
+  if (authErrorClassification(userError)) {
+    return <SessionExpired />;
+  }
 
   if (expenseError || !expense || participantsError || !allParticipants || userError || !currentLoggedInUser) {
     notFound();

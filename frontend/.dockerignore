@@ -1,0 +1,16 @@
+# Secrets and their templates. Configuration reaches the container as real environment
+# variables and Podman secrets; a .env baked into a layer would persist in the image
+# even if a later layer deleted it.
+.env
+.env.*
+
+# Build inputs that describe the image rather than belonging in it.
+Dockerfile
+.dockerignore
+
+# Reinstalled inside the image. Copying the host's node_modules would carry
+# macOS-linked binaries into a Linux image, and .next would seed a stale build.
+node_modules
+.next
+
+.DS_Store

@@ -1,15 +1,19 @@
 import { lusitana } from '@/app/ui/fonts';
 import { CardsSkeleton, BalanceDetailsSkeleton, LatestExpenseDetailsSkeleton } from '@/app/ui/skeletons';
-import CardWrapper from '@/app/ui/dashboard/cards';
 import { Suspense } from 'react';
-import BalanceDetails from '@/app/ui/dashboard/balance-details';
-import LatestExpenseDetails from '@/app/ui/dashboard/latest-expense-details';
+import DashboardContent from '@/app/ui/dashboard/dashboard-content';
 import { fetchBalanceDetails, fetchFinalBalance, getCurrentLoggedInUser, fetchLatestExpenses } from '@/app/lib/data';
 import DataSync from '@/app/ui/common/data-sync';
 import { revalidateDashboardData } from '@/app/lib/actions';
+import { authErrorClassification } from '@/app/lib/errors';
+import SessionExpired from '@/app/ui/common/session-expired';
  
 export default async function Page() {
   const [loggedInUser, loggedInUserError] = await getCurrentLoggedInUser()
+
+  if (authErrorClassification(loggedInUserError)) {
+    return <SessionExpired />;
+  }
 
   if (loggedInUserError || !loggedInUser) {
     return <p className="mt-4 text-gray-400">Something went wrong while fetching data.</p>;
@@ -19,7 +23,7 @@ export default async function Page() {
   const balanceDetails = fetchBalanceDetails()
   const latestExpenses = fetchLatestExpenses()
   const pageRefreshTimestamp = Date.now()
-  
+
   return (
     <main>
       <div className="flex items-center justify-between mb-6">
@@ -28,19 +32,26 @@ export default async function Page() {
         </h1>
         <DataSync onRefresh={revalidateDashboardData} pageRefreshTimestamp={pageRefreshTimestamp} />
       </div>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <Suspense fallback={<CardsSkeleton />}>
-          <CardWrapper finalBalance={finalBalance}/>
-        </Suspense>
-      </div>
-      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-4 lg:grid-cols-8">
-        <Suspense fallback={<BalanceDetailsSkeleton />}>
-          <BalanceDetails balanceDetails={balanceDetails} currentUser={loggedInUser}/>
-        </Suspense>
-        <Suspense fallback={<LatestExpenseDetailsSkeleton />}>
-          <LatestExpenseDetails expenseDetails={latestExpenses}/>
-        </Suspense>
-      </div>
+      <Suspense
+        fallback={
+          <>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              <CardsSkeleton />
+            </div>
+            <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-4 lg:grid-cols-8">
+              <BalanceDetailsSkeleton />
+              <LatestExpenseDetailsSkeleton />
+            </div>
+          </>
+        }
+      >
+        <DashboardContent
+          finalBalance={finalBalance}
+          balanceDetails={balanceDetails}
+          latestExpenses={latestExpenses}
+          currentUser={loggedInUser}
+        />
+      </Suspense>
     </main>
   );
 }

@@ -1,6 +1,10 @@
+'use client';
+
 import { PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { deleteExpense } from '@/app/lib/actions';
+import { useState } from 'react';
+import { ConfirmationDialog } from '@/app/ui/confirmation-dialog';
 
 export function CreateExpense() {
   return (
@@ -28,16 +32,37 @@ export function UpdateExpense({ id, size = 'md' }: { id: string; size?: 'sm' | '
   );
 }
 
-export function DeleteExpense({ id, size = 'md' }: { id: string; size?: 'sm' | 'md' }) {
+export function DeleteExpense({ id, size = 'md', variant = 'latest' }: { id: string; size?: 'sm' | 'md'; variant?: 'latest' | 'full' }) {
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const sizeClasses = size === 'sm' ? 'p-1.5' : 'p-2';
   const iconSize = size === 'sm' ? 'w-4' : 'w-5';
-  const deleteExpenseWithId = deleteExpense.bind(null, id);
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    await deleteExpense(id, variant === 'full' ? 'full' : undefined);
+  };
+
   return (
-    <form action={deleteExpenseWithId}>
-      <button type="submit" className={`rounded-md border ${sizeClasses} hover:bg-gray-100`}>
+    <>
+      <button 
+        onClick={() => setShowConfirm(true)} 
+        className={`rounded-md border ${sizeClasses} hover:bg-gray-100`}
+      >
         <span className="sr-only">Delete</span>
         <TrashIcon className={iconSize} />
       </button>
-    </form>
+      <ConfirmationDialog
+        isOpen={showConfirm}
+        title="Delete Expense?"
+        description="This action cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        isDangerous
+        onConfirm={handleDelete}
+        onCancel={() => setShowConfirm(false)}
+        isLoading={isDeleting}
+      />
+    </>
   );
 }

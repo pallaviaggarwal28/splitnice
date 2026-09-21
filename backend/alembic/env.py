@@ -1,14 +1,14 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool, URL, create_engine
+from sqlalchemy import pool, create_engine
 from alembic import context
-import os
 import sys
 from pathlib import Path
 
 # Add the parent directory to sys.path to import app modules
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from app.config import settings
 from app.database.db_config import Base
 
 # this is the Alembic Config object, which provides
@@ -23,16 +23,9 @@ if config.config_file_name is not None:
 # Set the target metadata from our database models
 target_metadata = Base.metadata
 
-# Get database URL from environment variables
-def get_database_url():
-    database_url = URL.create(
-        "postgresql+psycopg",
-        username=os.getenv("POSTGRES_USER"),
-        password=os.getenv("POSTGRES_PASSWORD"),
-        host=os.getenv("POSTGRES_HOST", "localhost"),
-        database=os.getenv("POSTGRES_DB")
-    )
-    return str(database_url)
+def get_database_url() -> str:
+    """Same URL the application engine uses, so the two cannot drift."""
+    return settings.database_url.render_as_string(hide_password=False)
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

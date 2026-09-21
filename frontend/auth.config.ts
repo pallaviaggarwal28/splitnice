@@ -33,7 +33,13 @@ export const authConfig = {
         const isOnDashboard = nextUrl.pathname.startsWith('/dashboard');
         if (isOnDashboard) {
           if (isLoggedIn) return true;
-          return false; // Redirect unauthenticated users to login page
+          // Redirected explicitly rather than by returning false, so that the
+          // callbackUrl is a relative path. The default carries the whole absolute
+          // URL, which is noisy in the address bar and echoes the request host -
+          // behind a tunnel or proxy that host is not necessarily the public one.
+          const loginUrl = new URL('/login', nextUrl);
+          loginUrl.searchParams.set('callbackUrl', nextUrl.pathname + nextUrl.search);
+          return Response.redirect(loginUrl);
         } else if (isLoggedIn) {
           return Response.redirect(new URL('/dashboard', nextUrl));
         }

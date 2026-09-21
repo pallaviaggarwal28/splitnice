@@ -5,6 +5,21 @@ import { loginUser } from '@/app/lib/data';
 
 export const { auth, signIn, signOut } = NextAuth({
     ...authConfig,
+    logger: {
+        error(error) {
+            // A wrong email or password is an expected outcome, not a fault, but Auth.js
+            // logs it internally with a full stack trace before authenticate() ever sees
+            // it. The trace points at Auth.js internals rather than anything actionable,
+            // so it is reduced to one line; everything else is logged untouched.
+            // `type` is a static string literal, unlike `name`, which is derived from the
+            // class name and so would not survive minification in a production build.
+            if ((error as any)?.type === 'CredentialsSignin') {
+                console.warn('[auth] Sign-in failed: invalid credentials');
+                return;
+            }
+            console.error(`error ${error}`);
+        },
+    },
     providers: [Credentials({
         credentials: {
             email: { label: "Username" },

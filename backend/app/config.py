@@ -19,9 +19,13 @@ rule that decides when a grace period is over can never disagree with the job th
 acts on it.
 """
 from typing import Literal
+import logging
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+logger = logging.getLogger(__name__)
 
 
 # --- Constants: data invariants, intentionally NOT configurable ---------------
@@ -83,6 +87,11 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
 
+    # Port the API listens on inside its container. Not published to the host in the
+    # deployed topology - only the frontend container reaches it, over the internal
+    # network - so this rarely needs changing.
+    port: int = Field(default=8000, ge=1, le=65535)
+
     @model_validator(mode="after")
     def _reject_wildcard_origin(self) -> "Settings":
         """A wildcard origin is incompatible with credentialed requests.
@@ -99,6 +108,97 @@ class Settings(BaseSettings):
                 "CORS_ALLOW_ORIGINS must not contain '*'. List exact origins instead, "
                 "or leave it empty to disable CORS entirely (the correct setting when "
                 "the API is reached only from the server-side frontend)."
+            )
+        return self
+
+    # --- Database ------------------------------------------------------------
+    #
+    # No defaults for the credentials or database name: a missing value must stop
+    # the process at startup, not surface later as a confusing authentication error
+    # on the first query. In the deployed topology POSTGRES_HOST is the name of the
+    # database container on the internal podman network.
+
+    postgres_user: str = Field(min_length=1)
+    postgres_password: str = Field(min_length=1)
+    postgres_db: str = Field(min_length=1)
+    postgres_host: str = Field(default="localhost", min_length=1)
+    postgres_port: int = Field(default=5432, ge=1, le=65535)
+
+    @property
+    def database_url(self) -> URL:
+        """Connection URL, built once from validated settings.
+
+        Both the application engine and Alembic read this, so the two can never
+        disagree about which database they are pointed at.
+        """
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.postgres_user,
+            password=self.postgres_password,
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+    # --- Authentication ------------------------------------------------------
+
+    # Signs every access token. Required and length-checked, because an unset value
+    # would leave the process running and apparently healthy while every login
+    # attempt failed. A short key weakens HS256 directly, so 32 characters is a
+    # floor rather than a style preference; generate with `openssl rand -hex 32`.
+    jwt_access_secret_key: str = Field(min_length=32)
+
+    encryption_algorithm: str = "HS256"
+
+    access_token_expire_minutes: int = Field(default=30, ge=1)
+
+    # --- Admin seeding (development only) ------------------------------------
+    #
+    # Creates a superuser so the API can be exercised locally without registering
+    # through the UI first. A deployment must never manufacture an account whose
+    # password sits in the environment of a long-running container, so production
+    # ignores this outright.
+
+    seed_admin: bool = False
+    admin_username: str | None = None
+    admin_email: str | None = None
+    admin_password: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_admin_seeding(self) -> "Settings":
+        """Force seeding off in production; require complete credentials elsewhere.
+
+        Note the deliberate asymmetry with the CORS validator above, which raises.
+        Ignoring a wildcard origin would leave a live vulnerability running, so
+        refusing to start is the safer outcome. Ignoring this flag just means no
+        admin is created - the secure result either way - so raising here would
+        convert a harmless contradiction into a restart loop that takes the whole
+        API down. Warn and carry on instead.
+        """
+        if not self.seed_admin:
+            return self
+
+        if self.environment == "production":
+            logger.warning(
+                "SEED_ADMIN is enabled but ignored: seeding an admin from environment "
+                "variables is a development convenience and never runs in production."
+            )
+            self.seed_admin = False
+            return self
+
+        missing = [
+            name
+            for name, value in (
+                ("ADMIN_USERNAME", self.admin_username),
+                ("ADMIN_EMAIL", self.admin_email),
+                ("ADMIN_PASSWORD", self.admin_password),
+            )
+            if not value
+        ]
+        if missing:
+            raise ValueError(
+                f"SEED_ADMIN is enabled but {', '.join(missing)} not set. Either supply "
+                "the missing values or set SEED_ADMIN=false."
             )
         return self
 

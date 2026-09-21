@@ -2,16 +2,19 @@
 
 
 import clsx from 'clsx';
+import { CheckCircleIcon } from '@heroicons/react/24/outline';
 import { lusitana } from '@/app/ui/fonts';
-import { BalanceAmountDetails, BasicUserDetails, ParticipantSummary } from '@/app/lib/definitions';
-import { ApiError, isNotFoundError } from '@/app/lib/errors';
+import { BalanceAmountDetails, BasicUserDetails, NotificationCategory, ParticipantSummary } from '@/app/lib/definitions';
+import { ApiError } from '@/app/lib/errors';
 import { ErrorState } from '@/app/ui/common/error-state';
-import { use, useState } from 'react';
+import { useState } from 'react';
 import SettleUpModal from './settle-up-modal';
 import { settleUpBalance } from '@/app/lib/actions';
+import { useNotification } from '@/app/ui/notifications/notification-context';
 
 interface BalanceDetailsProps {
-  balanceDetails: Promise<[BalanceAmountDetails | null, ApiError | null]>;
+  balanceData: BalanceAmountDetails | null;
+  balanceError: ApiError | null;
   currentUser: BasicUserDetails;
 }
 
@@ -93,25 +96,19 @@ function BalanceSummaryRow({
  * Displays balance information between users
  */
 export default function BalanceDetails({
-  balanceDetails,
+  balanceData,
+  balanceError,
   currentUser,
 }: BalanceDetailsProps): React.ReactNode {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const { showNotification } = useNotification();
   const [selectedBalance, setSelectedBalance] = useState<{
     participantId: string;
     amountOwed: number;
   } | null>(null);
 
-  // Fetch balance data. The payload carries the display details of everyone it
-  // references, so no separate participants request is needed here.
-  const [balanceData, balanceError] = use(balanceDetails);
-
-  // Handle 404 (no balance data) - user has no expenses
-  if (isNotFoundError(balanceError)) {
-    return null;
-  }
-
-  // Handle other errors
+  // The caller has already resolved the balance promise, so a 404 - meaning the user
+  // has never taken part in an expense - never reaches this component.
   if (!balanceData || balanceError) {
     return (
       <ErrorState
@@ -141,19 +138,24 @@ export default function BalanceDetails({
 
   const balanceEntries = Object.entries(balanceData.balanceAmountPerUser);
 
-  // No balance data to display
-  if (balanceEntries.length === 0) {
-    return null;
-  }
-
   const handleSettleClick = (participantId: string, amountOwed: number) => {
     setSelectedBalance({ participantId, amountOwed });
     setIsModalOpen(true);
   };
 
-  const handleSettleSuccess = () => {
+  const handleSettleSuccess = (settledAmount: number) => {
+    const participantName = selectedBalance ? nameOf(selectedBalance.participantId) : null;
+
     setIsModalOpen(false);
     setSelectedBalance(null);
+
+    // Naming the amount and the person makes the toast a receipt, so the user can
+    // confirm what was recorded without reopening anything.
+    showNotification(NotificationCategory.BALANCE_SETTLED, {
+      message: participantName
+        ? `Settled ${settledAmount.toFixed(2)} with ${participantName}.`
+        : undefined,
+    });
   };
 
   // Prepare users for modal based on balance direction
@@ -185,15 +187,30 @@ export default function BalanceDetails({
       </h2>
       <div className="flex grow flex-col justify-between rounded-xl bg-gray-50 p-4">
         <div className="bg-white px-6">
-          {balanceEntries.map(([userId, amountOwed]) => (
-            <BalanceSummaryRow
-              key={userId}
-              userId={userId}
-              participantName={nameOf(userId)}
-              amountOwed={amountOwed}
-              onSettleClick={handleSettleClick}
-            />
-          ))}
+          {balanceEntries.length === 0 ? (
+            // The balance sheet exists but is empty: everything owed has been settled.
+            // Rendering nothing here would collapse the column and shift the rest of
+            // the dashboard sideways, which reads as something having gone wrong.
+            <div className="flex flex-col items-center gap-2 py-10 text-center">
+              <CheckCircleIcon className="h-10 w-10 text-green-600" />
+              <p className={`${lusitana.className} text-lg text-green-700`}>
+                You&apos;re all settled up
+              </p>
+              <p className="text-sm text-gray-500">
+                No pending balances with anyone right now.
+              </p>
+            </div>
+          ) : (
+            balanceEntries.map(([userId, amountOwed]) => (
+              <BalanceSummaryRow
+                key={userId}
+                userId={userId}
+                participantName={nameOf(userId)}
+                amountOwed={amountOwed}
+                onSettleClick={handleSettleClick}
+              />
+            ))
+          )}
         </div>
       </div>
 

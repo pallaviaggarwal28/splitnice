@@ -1,23 +1,20 @@
-sqlite.db
-.dockerignore
-.docker
-Dockerfile
+# Secrets and their templates. Configuration reaches the container as real environment
+# variables and Podman secrets; a .env baked into a layer would persist in the image
+# even if a later layer deleted it.
 .env
-**/.env
-.venv/
-venv/
+.env.*
+
+# Build inputs that describe the image rather than belonging in it.
+Dockerfile
+.dockerignore
+
+# Local scratch file, not part of the application.
+request_data.json
+
+# Python artefacts. Bytecode is rebuilt inside the image, and a virtualenv from the
+# host would carry macOS-linked binaries into a Linux image.
 **/__pycache__/
-.git/
-.gitignore
-README.md
-k8s/
-frontend/
-.pytest_cache/
-.mypy_cache/
-*.egg-info/
-dist/
-build/
-.python-version
 *.pyc
-.idea/
-.vscode/
+.venv/
+
+.DS_Store

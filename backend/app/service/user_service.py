@@ -60,6 +60,7 @@ async def load_profile_details(db: SessionDep, current_user: CurrentUser):
     
     # Create ProfileDetails response
     return ProfileDetails(
+        id=user.id,
         name=user.name,
         email=user.email,
         created_date=user.created_date,
@@ -79,9 +80,15 @@ async def deactivate_profile(db: SessionDep, current_user: CurrentUser):
     # Check pending expenses
     outstanding_amount = await get_outstanding_balance(current_user.id, db)
     if outstanding_amount > BALANCE_THRESHOLD:
+        # Structured so the client can tell this apart from any other 400 and offer a
+        # way to settle up, rather than parsing the sentence back out of the message.
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot deactivate profile with pending balance: {outstanding_amount}"
+            detail={
+                "code": "PENDING_BALANCE",
+                "message": f"You have an outstanding balance of {outstanding_amount}. "
+                           "Settle all balances before deactivating your profile.",
+            }
         )
     
     # Deactivate user

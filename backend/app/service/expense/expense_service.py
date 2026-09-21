@@ -2,7 +2,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from app.model.expense import BalanceDetailsResponse, CreateExpenseRequest, ExpenseBase, PaginatedExpenseResponse, SettleUpExpense, SettleUpResponse, ExpenseResponse, UpdateExpenseRequest, FinalBalanceResponse
 from app.database.expense_queries import create_expense, delete_expense_and_balance_sheet, get_all_expenses, get_all_expenses_for_user, get_balance_details_by_user_id, get_balance_sheets_by_user_ids, get_expenses_paid_by_user, get_expense_by_expense_id, get_latest_expenses_for_user, update_expense_and_balance_sheet, upsert_balance_sheets
-from app.service.expense.expense_validation import check_for_duplicate_participants, validate_participants_amount, validate_percentage_amount, validate_user_can_modify_expense, validate_user_can_view_expense, validate_users_exist_in_system, validate_total_amount, validate_settle_up_authorization, validate_settlement_amount, validate_expense_between_users
+from app.service.expense.expense_validation import check_for_duplicate_participants, validate_participants_amount, validate_percentage_amount, validate_settle_up_users, validate_participants_in_expense, validate_user_can_modify_expense, validate_user_can_view_expense, validate_users_exist_in_system, validate_total_amount, validate_settle_up_authorization, validate_settlement_amount, validate_expense_between_users
 from app.service.expense.expense_calculation import apply_balance_deltas, compute_balance_deltas_for_expense, merge_balance_deltas, settle_balance, show_balance
 from app.util.user_display import resolve_participants, to_participant_summary
 from app.database.user_queries import get_users_by_ids
@@ -82,11 +82,13 @@ async def resolve_expense_split(request: ExpenseBase, db: SessionDep, current_us
     await validate_total_amount(request.amount)
 
     participants = request.participants or list(request.amount_owned_per_participant.keys())
+    await validate_participants_in_expense(participants, request.paid_by_id, current_user)
+    
     if request.paid_by_id not in participants:
         participants = [*participants, request.paid_by_id]
 
     await check_for_duplicate_participants(participants)
-    await validate_users_exist_in_system(participants, db, current_user.id)
+    await validate_users_exist_in_system(participants, db)
 
     return await calculate_amount_owned_per_participants_by_strategy(
         request.strategy.value,
@@ -199,11 +201,13 @@ async def settle_up_expense(
     to_user_id = settle_up_expense.to_user_id
     amount_to_settle = settle_up_expense.amount
 
+    await validate_settle_up_users(from_user_id, to_user_id)
+
     # Authorization: User must be one of the two parties
     await validate_settle_up_authorization(from_user_id, to_user_id, current_user.id)
 
     # Validate both users exist
-    await validate_users_exist_in_system([from_user_id, to_user_id], db, current_user.id)
+    await validate_users_exist_in_system([from_user_id, to_user_id], db)
 
     # Fetch balance sheets for both users in one DB call
     balance_sheets = await get_balance_sheets_by_user_ids([from_user_id, to_user_id], db)

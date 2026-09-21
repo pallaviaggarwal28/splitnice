@@ -2,6 +2,49 @@
 const shimmer =
   'before:absolute before:inset-0 before:-translate-x-full before:animate-[shimmer_2s_infinite] before:bg-gradient-to-r before:from-transparent before:via-white/60 before:to-transparent';
 
+export function UserProfileSkeleton() {
+  return (
+    <div className="w-full">
+      {/* Breadcrumbs skeleton */}
+      <div className={`${shimmer} relative mb-6 h-5 w-48 overflow-hidden rounded-md bg-gray-100`} />
+
+      {/* Profile Details Section */}
+      <div
+        className={`${shimmer} relative mb-8 overflow-hidden rounded-lg border border-gray-200 bg-white p-8 shadow-sm`}
+      >
+        <div className="space-y-6">
+          {/* Name */}
+          <div>
+            <div className="h-4 w-12 rounded-md bg-gray-200" />
+            <div className="mt-3 h-10 w-full rounded-md bg-gray-100" />
+          </div>
+
+          {/* Email */}
+          <div>
+            <div className="h-4 w-12 rounded-md bg-gray-200" />
+            <div className="mt-3 h-10 w-full rounded-md bg-gray-100" />
+          </div>
+
+          {/* Member Since */}
+          <div>
+            <div className="h-4 w-20 rounded-md bg-gray-200" />
+            <div className="mt-3 h-10 w-full rounded-md bg-gray-100" />
+          </div>
+        </div>
+      </div>
+
+      {/* Actions Row skeleton */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="h-10 w-24 rounded-md bg-gray-200" />
+        <div className="flex gap-3">
+          <div className="h-10 w-32 rounded-md bg-gray-200" />
+          <div className="h-10 w-40 rounded-md bg-gray-200" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function CardSkeleton() {
   return (
     <div

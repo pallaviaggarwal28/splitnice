@@ -5,8 +5,9 @@ import { AuthError } from 'next-auth';
 import { signupUser, searchUserByEmail, createUserExpense, updateUserExpense, deleteUserExpense, settleUpExpense, deactivateProfile, updateUserName, resetPassword, forgotPassword, reactivateProfile } from './data';
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
-import { revalidateTag } from 'next/cache'
-import { ExpenseFormState, SplitStrategy, UpdatePasswordMode } from './definitions';
+import { revalidateTag, revalidatePath } from 'next/cache'
+import { ExpenseFormState, SplitStrategy, UpdatePasswordMode, NotificationCategory } from './definitions';
+import { ApiError, authErrorClassification, isUnrecoverableError, LoginErrorType } from './errors';
 
 const ExpenseValidationSchema = z.object({
   description: z.string().min(1, { error: "Description is required" }),
@@ -114,13 +115,13 @@ export async function authenticate(
   formData: FormData,
 ): Promise<{
   message?: string;
-  type?: 'error' | 'deactivated' | 'deleted' | 'validation';
-  email?: string;
+  type?: LoginErrorType;
   fieldErrors?: Record<string, string[]>;
 } | undefined> {
   // Validate login form fields
+  const userEmail = formData.get('email')
   const loginValidation = LoginValidationSchema.safeParse({
-    email: formData.get("email"),
+    email: userEmail,
     password: formData.get("password"),
   });
 
@@ -141,29 +142,30 @@ export async function authenticate(
       const cause = (error as any).cause;
       const status = (cause?.err as any)?.status;
       const detail = (cause?.err as any)?.detail || '';
-      
-      // Account deactivated - recoverable within grace period (403)
-      if (status === 403) {
-        return {
-          message: detail || 'Your account has been deactivated. You can reactivate it.',
-          type: 'deactivated',
-          email: formData.get('email') as string,
-        };
+
+      switch (authErrorClassification({ message: detail, statusCode: status })) {
+        // Deactivated inside the grace period, so still recoverable.
+        case 'deactivated':
+          revalidatePath('/reactivate-profile')
+          return {
+            message: detail || 'Your account has been deactivated. You can reactivate it.',
+            type: 'deactivated',
+          };
+        case 'userNotFound':
+          revalidatePath('/signup')
+          return {
+            message: detail || 'Your account has been permanently deleted. Please sign up again.',
+            type: 'userNotFound',
+          };
       }
-      
-      // Account permanently deleted (410)
-      if (status === 410) {
-        return {
-          message: detail || 'Your account has been permanently deleted. Please sign up again.',
-          type: 'deleted',
-        };
-      }
-      
-      // Invalid credentials (401)
+
+      // Invalid credentials. authorize() in auth.ts returns null for these rather than
+      // throwing, so the backend's 401 never reaches the switch above as a status -
+      // Auth.js has already turned it into CredentialsSignin.
       if (error.type === 'CredentialsSignin') {
         return { message: 'Invalid credentials.', type: 'error' };
       }
-      
+
       return { message: 'Something went wrong.', type: 'error' };
     }
     throw error;
@@ -175,8 +177,9 @@ export async function signup(
   formData: FormData,
 ): Promise<{
   message?: string;
-  type?: 'error' | 'validation' | 'success';
+  type?: 'error' | 'validation' | 'success' | 'successWithLoginError';
   fieldErrors?: Record<string, string[]>;
+  notification?: NotificationCategory.SIGNUP_SUCCESS;
 } | undefined> {
   // Validate signup form fields
   const signupValidation = SignupValidationSchema.safeParse({
@@ -189,7 +192,7 @@ export async function signup(
     const fieldErrors = z.flattenError(signupValidation.error).fieldErrors;
     return {
       type: 'validation',
-      message: 'Please fix the validation errors below',
+      message: 'Please fix the validation errors above',
       fieldErrors,
     };
   }
@@ -204,7 +207,7 @@ export async function signup(
     if (error.statusCode === 409) {
       return {
         type: 'error',
-        message: 'User already exists.',
+        message: 'User already exists',
       };
     } else if (error.statusCode === 400) {
       return {
@@ -218,25 +221,62 @@ export async function signup(
       };
     }
   }
-  redirect('/login');
+  // Signing the user straight in once the account is created.
+  try {
+    await signIn('credentials', formData);
+    // Login successful - redirect to dashboard (client-side form will handle this)
+    return {
+      type: 'success',
+      message: 'Signup successful',
+    };
+  } catch (error) {
+    // Only handle CredentialsSignin errors
+    if (error instanceof AuthError && (error as any).type === 'CredentialsSignin') {
+      // Signup was successful but login failed - show SIGNUP_SUCCESS notification on login page
+      return {
+        type: 'successWithLoginError',
+        message: 'Account created. Please log in with your credentials.',
+        notification: NotificationCategory.SIGNUP_SUCCESS,
+      };
+    } else {
+      // This is to handle the error thrown by redirect from authorized middleware.
+      throw error
+    }
+  }
 }
 
 export async function searchUser(email: string) {
   return await searchUserByEmail(email)
 }
 
-export async function createExpense(selectedParticipantIds: string[], _prevState: ExpenseFormState, formData: FormData): Promise<ExpenseFormState> {
+/**
+ * Classify a failed expense request.
+ *
+ * A backend that refused a well-formed request explains why in `detail`, which
+ * validateApiResponse has already put on `message`, so that is shown in preference to
+ * the caller's generic fallback. Only a failure the user cannot act on is marked
+ * 'fatal', which is what lets the form discard their input.
+ */
+function expenseRequestFailure(error: ApiError | null, fallbackMessage: string): ExpenseFormState {
+  if (isUnrecoverableError(error)) {
+    return { error: fallbackMessage, errorType: 'fatal' };
+  }
+
+  return { error: error?.message || fallbackMessage, errorType: 'rejected' };
+}
+
+export async function createExpense(selectedParticipantIds: string[], paidById: string, _prevState: ExpenseFormState, formData: FormData): Promise<ExpenseFormState> {
   const amountInput = formData.get("amount")
   const fieldValidations = ExpenseValidationSchema.safeParse({
     description: formData.get("description"),
     amount: amountInput === null || amountInput === "" ? undefined : Number(amountInput),
     participants: selectedParticipantIds,
     strategy: formData.get("strategy"),
-    paidById: formData.get("paidById")
+    paidById: paidById
   })
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors
-    return { ...fieldErrors, error: "Please fix the validation errors below", errorType: 'validation' }
+    return { ...fieldErrors, error: "Please fix the validation errors", errorType: 'validation' }
   }
 
   const createExpenseData = fieldValidations.data
@@ -260,10 +300,7 @@ export async function createExpense(selectedParticipantIds: string[], _prevState
   }
   const [data, error] = await createUserExpense(createExpenseRequest)
   if (error || data == null) {
-    return {
-      error: "Something went wrong while creating the expense. Please try again.",
-      errorType: 'error'
-    };
+    return expenseRequestFailure(error, "Something went wrong while creating the expense. Please try again.");
   }
   await revalidateDashboardData()
   redirect('/dashboard')
@@ -278,6 +315,7 @@ export async function revalidateDashboardData() {
 export async function updateExpense(
   expenseId: string,
   selectedParticipantIds: string[],
+  paidById: string,
   _prevState: ExpenseFormState,
   formData: FormData,
 ): Promise<ExpenseFormState> {
@@ -287,7 +325,7 @@ export async function updateExpense(
     amount: amountInput === null || amountInput === "" ? undefined : Number(amountInput),
     participants: selectedParticipantIds,
     strategy: formData.get("strategy"),
-    paidById: formData.get("paidById")
+    paidById: paidById
   })
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors
@@ -315,21 +353,21 @@ export async function updateExpense(
   }
   const [data, error] = await updateUserExpense(expenseId, updateExpenseRequest)
   if (error || data == null) {
-    return {
-      error: "Failed to update expense. Please try again.",
-      errorType: 'error'
-    };
+    return expenseRequestFailure(error, "Failed to update expense. Please try again.");
   }
   await revalidateDashboardData()
   redirect('/dashboard')
 }
 
-export async function deleteExpense(expenseId: string) {
+export async function deleteExpense(expenseId: string, variant?: 'full') {
   const [, error] = await deleteUserExpense(expenseId)
   if (error) {
-    return
+    return { success: false, error: "Something went wrong while deleting expense." }
   }
   await revalidateDashboardData()
+
+  const redirectPath = variant === 'full' ? '/dashboard/expenses' : '/dashboard'
+  redirect(redirectPath)
 }
 
 export async function settleUpBalance(
@@ -364,34 +402,47 @@ export async function settleUpBalance(
   };
 }
 
-export async function handleDeactivateProfile(): Promise<{ success: boolean; error?: string; message?: string }> {
-  const [data, error] = await deactivateProfile();
-  
-  if (error) {
+export async function handleDeactivateProfile(): Promise<{ success: boolean; message?: string; blockedByBalance?: boolean; notification?: NotificationCategory.ACCOUNT_DEACTIVATED }> {
+  try {
+    const [data, error] = await deactivateProfile();
+
+    if (error) {
+      return {
+        success: false,
+        message: error.message || 'Failed to deactivate profile',
+        blockedByBalance: error.code === 'PENDING_BALANCE',
+      };
+    }
+
+    // Sign out without redirecting - let component handle redirect after receiving response
+    await signOut({ redirect: false });
+
+    return {
+      success: true,
+      message: data?.message || 'Profile deactivated successfully',
+      notification: NotificationCategory.ACCOUNT_DEACTIVATED,
+    };
+  } catch (err) {
     return {
       success: false,
-      error: error.message || 'Failed to deactivate profile',
+      message: 'An error occurred while deactivating profile',
     };
   }
-
-  // Sign out without redirecting - let component handle redirect after receiving response
-  await signOut({ redirect: false });
-  
-  return {
-    success: true,
-    message: data?.message || 'Profile deactivated successfully',
-  };
 }
 
 export async function handleUpdateName(name: string): Promise<{ success: boolean; error?: string; updatedUser?: any }> {
   const [data, error] = await updateUserName(name);
-  
+
   if (error) {
     return {
       success: false,
       error: error.message || 'Failed to update name',
     };
   }
+
+  // The profile page stays put after a rename, so nothing would otherwise re-fetch it.
+  // Invalidating the tag makes Next re-render the page and send it back with this action.
+  revalidateTag('profile', 'max');
 
   return {
     success: true,
@@ -404,58 +455,65 @@ export async function handleUpdatePassword(
   email: string,
   newPassword: string,
   oldPassword?: string
-): Promise<{ 
-  success: boolean; 
-  error?: string;
+): Promise<{
+  success: boolean;
   message?: string;
-  type?: 'error' | 'deleted';
-}> {
+  notification?: NotificationCategory.PASSWORD_UPDATED | NotificationCategory.ACCOUNT_REACTIVATED;
+  fieldErrors?: Record<string, string[]>;
+} | undefined> {
   try {
-    let data, error;
+    let error;
 
     if (mode === UpdatePasswordMode.RESET && oldPassword) {
-      [data, error] = await resetPassword(email, oldPassword, newPassword);
+      [, error] = await resetPassword(email, oldPassword, newPassword);
     } else if (mode === UpdatePasswordMode.FORGOT) {
-      [data, error] = await forgotPassword(email, newPassword);
+      [, error] = await forgotPassword(email, newPassword);
     } else if (mode === UpdatePasswordMode.REACTIVATE) {
-      [data, error] = await reactivateProfile(email, newPassword);
+      [, error] = await reactivateProfile(email, newPassword);
     } else {
       return {
         success: false,
-        error: 'Invalid mode or missing required fields',
+        message: 'Invalid mode or missing required fields',
       };
     }
 
     if (error) {
       // The grace period lapsed between the user opening this form and submitting it,
       // so the account can no longer be recovered and they must sign up again.
-      if (error.statusCode === 410) {
+      if (authErrorClassification(error) === 'userNotFound') {
         return {
           success: false,
-          type: 'deleted',
-          error: error.message || 'No user found. Please sign up to continue.',
+          message: 'Invalid Credentials',
+        };
+      } else {
+        return {
+          success: false,
+          message: error.message || 'Failed to update password',
         };
       }
+    } else {
+      const notification = mode === UpdatePasswordMode.REACTIVATE
+        ? NotificationCategory.ACCOUNT_REACTIVATED
+        : NotificationCategory.PASSWORD_UPDATED;
+      
+      const message = mode === UpdatePasswordMode.REACTIVATE
+        ? 'Account Reactivated.'
+        : 'Password updated successfully.';
+      
+      if (mode === UpdatePasswordMode.RESET) {
+        await signOut({ redirect: false });
+      }
+      
       return {
-        success: false,
-        type: 'error',
-        error: error.message || 'Failed to update password',
+        success: true,
+        message,
+        notification,
       };
     }
-
-    // Sign out after a successful password change. `redirect: false` is essential:
-    // the default throws NEXT_REDIRECT, which the catch below would swallow and report
-    // as a failure even though the password was changed. The caller navigates instead.
-    await signOut({ redirect: false });
-
-    return {
-      success: true,
-      message: data?.message || 'Password updated successfully. Please login with your new password.',
-    };
   } catch (err) {
     return {
       success: false,
-      error: 'An error occurred while updating password',
+      message: 'An error occurred while updating password',
     };
   }
 }
@@ -467,12 +525,10 @@ export async function updatePasswordWithValidation(
 ): Promise<{
   error?: string;
   fieldErrors?: Record<string, string[] | undefined>;
-  success?: boolean;
-  message?: string;
-  showWarning?: boolean;
+  proceedWithUpdate?: boolean;
 }> {
   const validationSchema = createUpdatePasswordValidationSchema(mode);
-  
+
   const formDataObj: Record<string, any> = {
     newPassword: formData.get("newPassword"),
     confirmPassword: formData.get("confirmPassword"),
@@ -485,25 +541,31 @@ export async function updatePasswordWithValidation(
   }
 
   const fieldValidations = validationSchema.safeParse(formDataObj);
-  
+
   if (!fieldValidations.success) {
     const fieldErrors = z.flattenError(fieldValidations.error).fieldErrors;
-    return { 
+    return {
       fieldErrors,
       error: "Please fix the validation errors below",
-      showWarning: false
+      proceedWithUpdate: false
     };
   }
 
-  // If validation passes, signal to show warning modal
-  return { showWarning: true };
+  // If validation passes, signal to proceed with password update
+  return { proceedWithUpdate: true };
 }
 
-export async function submitUpdatePassword(
-  mode: UpdatePasswordMode,
-  email: string,
-  newPassword: string,
-  oldPassword?: string
-): Promise<{ success: boolean; error?: string; message?: string; type?: 'error' | 'deleted' }> {
-  return await handleUpdatePassword(mode, email, newPassword, oldPassword);
+export async function handleSignOut() {
+  await signOut({ redirectTo: '/' });
+}
+
+/**
+ * Drop a session the backend has already rejected.
+ *
+ * Called from SessionExpired on the client rather than from the page that detected
+ * the failure, because signOut writes the session cookie and Next only permits that
+ * from a Server Action or Route Handler - never during a render.
+ */
+export async function handleSessionExpired() {
+  await signOut({ redirect: false });
 }

@@ -7,7 +7,7 @@
 ## Quick Start (Local Development)
 
 ### Prerequisites
-- PostgreSQL (on macOS: `brew install postgresql`)
+- PostgreSQL 18 (on macOS: `brew install postgresql@18`)
 - Python 3.14+
 - Node.js / pnpm
 
@@ -15,7 +15,7 @@
 
 1. **Start PostgreSQL:**
    ```bash
-   brew services start postgresql
+   brew services start postgresql@18
    ```
 
 2. **Setup Backend Environment:**
@@ -31,16 +31,27 @@
    POSTGRES_PASSWORD=YourSecurePassword123
    POSTGRES_DB=splitnice_db
    POSTGRES_PORT=5432
-   
-   JWT_ACCESS_SECRET_KEY=$(openssl rand -hex 32)
+
+   # Generate with: openssl rand -hex 32
+   # Paste the result - a .env file does not evaluate shell commands.
+   JWT_ACCESS_SECRET_KEY=
+
+   # Optional: create a superuser on startup so you can exercise the API
+   # without registering through the UI first. Ignored in production.
+   SEED_ADMIN=true
    ADMIN_USERNAME=Admin
    ADMIN_EMAIL=admin@splitnice.com
    ADMIN_PASSWORD=AdminPassword123
-   
-   # Optional: For local DB setup script
+
+   # Optional: For local DB setup script. Leave the password empty when using a
+   # Homebrew install, whose default pg_hba.conf trusts local connections.
    POSTGRES_SUPERUSER_NAME=postgres
-   POSTGRES_SUPERUSER_PASSWORD=postgres_password
+   POSTGRES_SUPERUSER_PASSWORD=
    ```
+
+   `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `JWT_ACCESS_SECRET_KEY`
+   are required and validated at startup — leaving one blank stops the server
+   immediately with a named error rather than failing later on the first login.
 
 4. **Create Database & User & Run Migrations:**
    ```bash
@@ -48,7 +59,18 @@
    pipenv shell
    python -m app.database.set_up_local_db
    ```
-   
+
+   **If this fails with `role "postgres" does not exist`:** Homebrew's `initdb`
+   names the bootstrap superuser after your macOS account, so a fresh cluster has
+   no `postgres` role. (Any error about GSSAPI on the line above is unrelated
+   noise — it is libpq trying Kerberos before falling back.) Create the role once:
+   ```bash
+   psql -d postgres -c "CREATE ROLE postgres WITH LOGIN SUPERUSER CREATEDB CREATEROLE;"
+   ```
+   No password is needed: Homebrew ships a `pg_hba.conf` that trusts local
+   connections. Prefer this over pointing `POSTGRES_SUPERUSER_NAME` at your own
+   account, which would put a personal username in a checked-in-adjacent file.
+
    **Alternative:** Connect manually as postgres superuser and run:
    ```sql
    CREATE USER splitnice WITH ENCRYPTED PASSWORD 'YourSecurePassword123';
@@ -63,8 +85,10 @@
    pipenv run server
    ```
    
-   ✓ Server starts at: http://localhost:8000/docs (Swagger UI)
-   ✓ Migrations run automatically during startup
+   ✓ Server starts at: http://localhost:8000/api/docs (Swagger UI)
+   ✓ Migrations run automatically during startup **in development only** — in
+     production they run in a dedicated oneshot unit before the API container
+     starts. See [Deployment](#deployment).
 
 ### Frontend Setup
 
@@ -93,7 +117,9 @@
 
 ### Migrations
 
-Splitnice uses **Alembic** for database schema versioning. Migrations run automatically on server startup.
+Splitnice uses **Alembic** for database schema versioning. In development they run
+automatically when the server starts; in production a dedicated oneshot unit applies
+them before the API container starts.
 
 **After making changes to models in `app/database/db_config.py`:**
 
@@ -104,7 +130,7 @@ alembic revision --autogenerate -m "Description of change"
 ```
 
 Then either:
-- **Restart the server:** `pipenv run server` (migrations run automatically)
+- **Restart the server:** `pipenv run server` (applies them automatically in development)
 - **Or apply manually:** `alembic upgrade head`
 
 ### View Database Structure
@@ -162,22 +188,479 @@ python -m app.database.set_up_local_db
 ## API Documentation
 
 Once backend is running, visit:
-- **Swagger UI:** http://localhost:8000/docs
+- **Swagger UI:** http://localhost:8000/api/docs
+
+Disabled entirely when `ENVIRONMENT=production`, so a deployed instance does not
+publish a browsable inventory of every route and model to anonymous callers.
 
 ---
 
 ## Environment Files Reference
 
-**Backend (.env):**
-- `POSTGRES_*` - Database connection
-- `JWT_ACCESS_SECRET_KEY` - JWT signing key (generate: `openssl rand -hex 32`)
-- `ADMIN_*` - Default admin user created on startup
-- `POSTGRES_SUPERUSER_*` - For local database setup script
+**Backend (.env)** — see `backend/.env.example` for the annotated list.
+- `POSTGRES_*` — database connection; user, password and database name are required
+- `JWT_ACCESS_SECRET_KEY` — token signing key, required, min 32 chars (`openssl rand -hex 32`)
+- `ENVIRONMENT` — `development` or `production`; gates docs, autoreload and auto-migration
+- `SEED_ADMIN` + `ADMIN_*` — development-only superuser seeding, ignored in production
+- `POSTGRES_SUPERUSER_*` — for the local database setup script only
+
+All of these are read once through `app/config.py` and validated at startup, so a
+missing or malformed value fails immediately with a named error. In deployment they
+arrive as real environment variables and Podman secrets; no `.env` file is present
+in the image.
 
 **Frontend (.env.local):**
 - `BACKEND_API_BASE_URL` - Backend API endpoint (e.g., `http://localhost:8000`)
 
 ---
+
+## Deployment
+
+Deployed to a self-hosted Ubuntu VPS using **Podman Quadlet** — container definitions
+written as systemd units, so the containers get dependency ordering, restart policies,
+journald logging and start-on-boot from systemd itself.
+
+### Architecture
+
+```
+                        Internet
+                           │
+                  Cloudflare edge (TLS)
+                           │  outbound-only tunnel — no inbound ports
+                   ┌───────┴────────┐
+                   │  cloudflared   │
+                   └───────┬────────┘
+                           │ 127.0.0.1:3000
+                   ┌───────┴────────┐
+                   │    frontend    │  Next.js (standalone)
+                   └───────┬────────┘
+                           │  podman network "splitnice"
+                   ┌───────┴────────┐
+                   │    backend     │  FastAPI — no published port
+                   └───────┬────────┘
+                           │
+                   ┌───────┴────────┐
+                   │   postgres     │  named volume, no published port
+                   └────────────────┘
+```
+
+Only the frontend binds a host port, and only on loopback. The backend and database are
+reachable solely over the internal podman network, which enforces at the network layer
+the same boundary the application already assumes: the browser talks to Next.js, and only
+Next.js talks to the API.
+
+### Startup order
+
+```
+splitnice-network.service
+        ↓
+splitnice-db.service          (waits until pg_isready succeeds, via Notify=healthy)
+        ↓
+splitnice-migrate.service     (oneshot: alembic upgrade head, must exit 0)
+        ↓
+splitnice-backend.service
+        ↓
+splitnice-frontend.service
+```
+
+Migrations run in a **separate oneshot unit**, not on application start. This is the
+Quadlet equivalent of a Kubernetes init container, and it matters for three reasons:
+Alembic has no locking, so two web workers running `upgrade head` concurrently will
+deadlock on the same DDL; a failed migration produces one readable error instead of a
+restart loop; and migrations can be run or rolled back without starting the app.
+
+---
+
+### 1. Prerequisites on the VPS
+
+`Notify=healthy` requires **Podman 5.0+**. Ubuntu 26.04 ships 5.7, which is fine; Ubuntu
+24.04 ships 4.9, which is not — on that release the health gate is silently ignored and
+migrations race the database on every cold boot.
+
+```bash
+sudo apt update && sudo apt install -y podman
+podman --version
+```
+
+Verify the version before continuing — most of the ordering guarantees below depend on it.
+
+Create an unprivileged user to own the containers (do not run these as root):
+
+```bash
+sudo adduser --disabled-password --gecos "" splitnice
+sudo loginctl enable-linger splitnice
+```
+
+`enable-linger` is required. Without it, user services stop the moment you close your SSH
+session, and never start at boot.
+
+Confirm the subuid/subgid ranges exist — rootless containers cannot start without them:
+
+```bash
+grep splitnice /etc/subuid /etc/subgid
+```
+
+If empty: `sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 splitnice`
+
+From here on, work as that user: `sudo -iu splitnice`
+
+### 2. Secrets
+
+Secrets are held by Podman, not in environment files. They are mounted into the container
+at `/run/secrets` or injected as env vars at start, and never appear in the image, in
+`podman inspect`, or in the repository.
+
+```bash
+# Generated, not chosen
+podman secret create splitnice-db-password - <<< "$(openssl rand -base64 32)"
+podman secret create splitnice-jwt-secret  - <<< "$(openssl rand -hex 32)"
+podman secret create splitnice-auth-secret - <<< "$(openssl rand -base64 32)"
+podman secret list
+```
+
+> **Quoting:** do not wrap secret values in quotes. Next.js strips surrounding quotes when
+> reading `.env` files, but Podman and systemd do **not** — a quoted value arrives with the
+> quotes still attached and authentication fails in a way that is tedious to diagnose.
+
+### 3. Build the images
+
+Images are built on the VPS and stay there. There is no registry, so no push, no pull, no
+credentials and no egress.
+
+```bash
+git clone https://github.com/pallaviaggarwal28/splitnice.git ~/splitnice
+cd ~/splitnice
+
+podman build -t localhost/splitnice-backend:latest  ./backend
+podman build -t localhost/splitnice-frontend:latest ./frontend
+```
+
+The frontend image relies on `output: 'standalone'` in `next.config.ts`, which emits a
+self-contained server bundle with only the production dependencies it actually reaches.
+
+### 4. Quadlet unit files
+
+All units live in `~/.config/containers/systemd/`:
+
+```bash
+mkdir -p ~/.config/containers/systemd
+```
+
+Quadlet files are **not** enabled with `systemctl enable` — they are generated units, so
+enabling them fails. Start-on-boot comes from the `[Install]` section inside each file.
+
+**`splitnice.network`**
+
+```ini
+[Network]
+NetworkName=splitnice
+```
+
+**`splitnice-db.volume`**
+
+```ini
+[Volume]
+VolumeName=splitnice-db-data
+```
+
+**`splitnice-db.container`**
+
+```ini
+[Unit]
+Description=Splitnice PostgreSQL
+
+[Container]
+ContainerName=splitnice-db
+Image=docker.io/library/postgres:18-alpine
+Network=splitnice.network
+Volume=splitnice-db.volume:/var/lib/postgresql
+
+Environment=POSTGRES_USER=splitnice
+Environment=POSTGRES_DB=splitnice_db
+Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
+
+HealthCmd=pg_isready -U splitnice -d splitnice_db
+HealthInterval=10s
+HealthRetries=5
+HealthStartPeriod=30s
+HealthTimeout=5s
+Notify=healthy
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
+```
+
+Pin the major version. `postgres:latest` will eventually cross a major boundary, and
+Postgres refuses to start against a data directory written by a previous major — a silent
+base-image update becomes an outage. `--data-checksums` can only be set at initdb time, so
+it must be right on first boot.
+
+`Notify=healthy` is the important line. `After=` alone waits only for the *container* to
+start, not for Postgres to accept connections — and the Postgres entrypoint briefly runs a
+temporary server during first-time initialisation. Without this, migrations race the
+database on every cold boot.
+
+**`splitnice-migrate.container`**
+
+```ini
+[Unit]
+Description=Splitnice database migrations
+Requires=splitnice-db.service
+After=splitnice-db.service
+
+[Container]
+ContainerName=splitnice-migrate
+Image=localhost/splitnice-backend:latest
+PullPolicy=never
+Network=splitnice.network
+Exec=alembic upgrade head
+
+Environment=POSTGRES_USER=splitnice
+Environment=POSTGRES_DB=splitnice_db
+Environment=POSTGRES_HOST=splitnice-db
+Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
+Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target
+```
+
+Same image as the backend, so the migration files can never drift from the code that
+expects them. The JWT secret is supplied even though migrations never sign a token:
+`alembic/env.py` imports the application settings to obtain the database URL, and those
+settings validate every required value at import time.
+
+**`splitnice-backend.container`**
+
+```ini
+[Unit]
+Description=Splitnice API
+Requires=splitnice-migrate.service
+After=splitnice-migrate.service
+
+[Container]
+ContainerName=splitnice-backend
+Image=localhost/splitnice-backend:latest
+PullPolicy=never
+Network=splitnice.network
+
+Environment=ENVIRONMENT=production
+Environment=POSTGRES_USER=splitnice
+Environment=POSTGRES_DB=splitnice_db
+Environment=POSTGRES_HOST=splitnice-db
+Environment=ENCRYPTION_ALGORITHM=HS256
+Environment=ACCESS_TOKEN_EXPIRE_MINUTES=30
+Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
+Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+Note there is no `PublishPort`. The API is reachable only from other containers on the
+`splitnice` network, by container name. `ENVIRONMENT=production` disables the interactive
+docs and the OpenAPI schema, so a deployed instance does not publish a browsable map of
+every endpoint to anonymous callers.
+
+**`splitnice-frontend.container`**
+
+```ini
+[Unit]
+Description=Splitnice web
+Requires=splitnice-backend.service
+After=splitnice-backend.service
+
+[Container]
+ContainerName=splitnice-frontend
+Image=localhost/splitnice-frontend:latest
+PullPolicy=never
+Network=splitnice.network
+PublishPort=127.0.0.1:3000:3000
+
+Environment=NODE_ENV=production
+Environment=BACKEND_API_BASE_URL=http://splitnice-backend:8000
+Environment=AUTH_URL=https://splitnice.example.com
+Environment=AUTH_TRUST_HOST=true
+Secret=splitnice-auth-secret,type=env,target=AUTH_SECRET
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+`PublishPort=127.0.0.1:3000:3000` binds loopback only, so the port is unreachable from the
+LAN or the internet even if the firewall is misconfigured. `AUTH_TRUST_HOST=true` is needed
+because Auth.js sits behind the tunnel's proxy headers.
+
+### 5. Start it
+
+```bash
+systemctl --user daemon-reload
+systemctl --user start splitnice-frontend
+
+# Dependencies pull in the whole chain; confirm order and health
+systemctl --user list-units 'splitnice-*'
+journalctl --user -u splitnice-migrate --no-pager
+```
+
+Starting only the frontend is enough — `Requires=`/`After=` start the database,
+migrations and backend in order.
+
+### 6. Public access — Cloudflare Tunnel
+
+The tunnel dials *out* to Cloudflare, so no router port forwarding is needed, the home IP
+is never published in DNS, and CGNAT or a dynamic IP stop mattering. TLS terminates at the
+Cloudflare edge.
+
+Create a tunnel in the Cloudflare Zero Trust dashboard, point the public hostname at
+`http://splitnice-frontend:3000`, then store the token:
+
+```bash
+podman secret create splitnice-tunnel-token - <<< "PASTE_TOKEN_HERE"
+```
+
+**`splitnice-tunnel.container`**
+
+```ini
+[Unit]
+Description=Cloudflare Tunnel
+Requires=splitnice-frontend.service
+After=splitnice-frontend.service
+
+[Container]
+ContainerName=splitnice-tunnel
+Image=docker.io/cloudflare/cloudflared:latest
+Network=splitnice.network
+Exec=tunnel --no-autoupdate run
+Secret=splitnice-tunnel-token,type=env,target=TUNNEL_TOKEN
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+No reverse proxy is needed. The tunnel is the ingress, and Next.js serves HTTP directly —
+adding nginx or Caddy in front would be an extra hop and an extra config file for no gain
+at a single replica.
+
+### 7. Backups
+
+A volume is not a backup. One disk, one machine — a failure loses everything unless the
+dump leaves the box.
+
+**`~/.config/systemd/user/splitnice-backup.service`**
+
+```ini
+[Unit]
+Description=Splitnice database backup
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'podman exec splitnice-db pg_dump -U splitnice -d splitnice_db --format=custom | gzip > %h/backups/splitnice-$(date +%%Y%%m%%d-%%H%%M).dump.gz'
+ExecStartPost=/usr/bin/find %h/backups -name '*.dump.gz' -mtime +14 -delete
+```
+
+**`~/.config/systemd/user/splitnice-backup.timer`**
+
+```ini
+[Unit]
+Description=Nightly Splitnice backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+mkdir -p ~/backups
+systemctl --user daemon-reload
+systemctl --user enable --now splitnice-backup.timer
+```
+
+`Persistent=true` runs a missed backup after the machine was off. These are ordinary
+systemd units rather than Quadlet, so `systemctl enable` is correct here.
+
+Sync `~/backups` off-box — Cloudflare R2 and Backblaze B2 both have free tiers far larger
+than this dataset. **Test a restore before trusting it:**
+
+```bash
+podman exec -i splitnice-db pg_restore -U splitnice -d splitnice_db --clean < backup.dump
+```
+
+### 8. Automated deploys (optional)
+
+Install a **self-hosted GitHub Actions runner** on the VPS. It polls outbound, so GitHub
+needs no inbound route to the machine, there are no SSH keys in repository secrets, and
+self-hosted runners do not consume Actions minutes on private repositories.
+
+The workflow then does what you would do by hand:
+
+```bash
+podman build -t localhost/splitnice-backend:latest  ./backend
+podman build -t localhost/splitnice-frontend:latest ./frontend
+systemctl --user restart splitnice-migrate
+systemctl --user restart splitnice-backend splitnice-frontend
+```
+
+Deploy manually until those steps are boring, then automate them.
+
+---
+
+### Operations
+
+```bash
+# Logs
+journalctl --user -u splitnice-backend -f
+podman logs splitnice-frontend
+
+# Status of everything
+systemctl --user list-units 'splitnice-*'
+podman ps --filter name=splitnice
+
+# Restart one service
+systemctl --user restart splitnice-backend
+
+# Apply a Quadlet file change
+systemctl --user daemon-reload && systemctl --user restart splitnice-backend
+
+# Database shell
+podman exec -it splitnice-db psql -U splitnice -d splitnice_db
+```
+
+### Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| Units vanish after logout / never start at boot | `loginctl enable-linger` not set |
+| `systemctl --user enable splitnice-db` fails | Expected — use `[Install]` in the Quadlet file instead |
+| Unit not found after adding a file | `systemctl --user daemon-reload` not run |
+| Migration cannot reach the database | Podman below 5.0, so `Notify=healthy` is ignored |
+| Auth fails with a correct-looking secret | Value stored with surrounding quotes |
+| Container will not start, no clear error | Missing subuid/subgid ranges for the user |
+
+Validate unit files without starting anything:
+
+```bash
+/usr/libexec/podman/quadlet -dryrun -user
+```
 
 ## License
 

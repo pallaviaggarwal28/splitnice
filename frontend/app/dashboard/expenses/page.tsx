@@ -4,13 +4,15 @@ import ExpenseTable from '@/app/ui/expenses/expense-table';
 import { CreateExpense } from '@/app/ui/expenses/buttons';
 import { ExpenseTableSkeleton } from '@/app/ui/skeletons';
 import { fetchAllExpenses } from '@/app/lib/data';
+import { isNotFoundError } from '@/app/lib/errors';
 import Pagination from '@/app/ui/expenses/pagination';
 
 async function AllExpenses({ page }: { page: number }) {
     const [data, expensesError] = await fetchAllExpenses(page);
 
-    // The backend returns 404 when the user has no expenses yet.
-    if (expensesError && !String(expensesError).includes('404')) {
+    // The backend returns 404 when the user has no expenses yet, which is an empty
+    // state rather than a failure - fall through and render the empty table.
+    if (expensesError && !isNotFoundError(expensesError)) {
         return (
             <p className="mt-4 text-gray-400">
                 Something went wrong while fetching data.

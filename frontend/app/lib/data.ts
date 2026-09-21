@@ -28,6 +28,28 @@ export async function getToken() {
 }
 
 /**
+ * fetch that reports a transport failure as a 503 rather than rejecting.
+ *
+ * fetch rejects outright when the backend cannot be reached - process down, connection
+ * refused, DNS - and that happens before validateApiResponse is ever called. Callers
+ * destructure a [data, error] tuple and assume it cannot throw, so the rejection would
+ * escape a page render and take the whole route to an error boundary instead of the
+ * page's own error state. A synthetic response keeps that contract intact, and 503
+ * classifies as unrecoverable, which is exactly what an unreachable backend is.
+ */
+async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    console.error(`[api] Could not reach ${url}`, error);
+    return Response.json(
+      { detail: 'Unable to reach the server. Please try again.' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+  }
+}
+
+/**
  * Server-side fetch against the backend, with the bearer token attached.
  *
  * This runs on the Next server, which reaches the backend directly over the internal
@@ -35,8 +57,8 @@ export async function getToken() {
  * app/api/[...path]/route.ts - because the token lives in an httpOnly cookie and is
  * deliberately unreadable from client JavaScript.
  *
- * Only for authenticated endpoints: login, signup, forgot-password and
- * reactivate-profile are unauthenticated by definition and call fetch directly.
+ * This is Only for authenticated endpoints
+ * Login, signup, forgot-password and reactivate-profile are unauthenticated by definition and call fetch directly.
  */
 async function apiFetch(path: string, init: RequestInit = {}) {
   const token = await getToken()
@@ -45,7 +67,7 @@ async function apiFetch(path: string, init: RequestInit = {}) {
     headers.set('Content-Type', 'application/json')
   }
   headers.set('Authorization', `Bearer ${token}`)
-  return await fetch(`${API_BASE_URL}/${path}`, { ...init, headers })
+  return await safeFetch(`${API_BASE_URL}${path}`, { ...init, headers })
 }
 
 export async function loginUser(email: string, password: string) {
@@ -59,7 +81,7 @@ export async function loginUser(email: string, password: string) {
 }
 
 export async function signupUser(name: string | unknown, email: string | unknown, password: string | unknown) {
-  const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+  const response = await safeFetch(`${API_BASE_URL}/auth/signup`, {
     method: 'POST',
     body: JSON.stringify({ "name": name, "email": email, "password": password }),
     headers: { "Content-Type": "application/json" }
@@ -113,7 +135,10 @@ export async function getCurrentLoggedInUser() {
 }
 
 export async function getUserProfileDetails() {
-  const response = await apiFetch('/users/profile-details', { method: 'GET' });
+  const response = await apiFetch('/users/profile-details', {
+    method: 'GET',
+    next: { tags: ['profile'] },
+  });
   return await validateApiResponse<ProfileDetails>(response)
 }
 
@@ -196,7 +221,7 @@ export async function resetPassword(email: string, oldPassword: string, newPassw
 }
 
 export async function forgotPassword(email: string, newPassword: string) {
-  const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+  const response = await safeFetch(`${API_BASE_URL}/auth/forgot-password`, {
     method: 'POST',
     headers: {
       "Content-Type": "application/json"
@@ -210,7 +235,7 @@ export async function forgotPassword(email: string, newPassword: string) {
 }
 
 export async function reactivateProfile(email: string, newPassword: string) {
-  const response = await fetch(`${API_BASE_URL}/auth/reactivate-profile`, {
+  const response = await safeFetch(`${API_BASE_URL}/auth/reactivate-profile`, {
     method: 'POST',
     headers: {
       "Content-Type": "application/json"
@@ -226,8 +251,23 @@ export async function reactivateProfile(email: string, newPassword: string) {
 async function validateApiResponse<T>(response: Response): Promise<ApiResponse<T>> {
   try {
     if (!response.ok) {
-      const error = createApiError(response.status, response.statusText);
-      return [null, error];
+      // The backend explains the failure in the body's `detail` field. A plain string
+      // is the message itself; an object additionally carries a `code`, which lets the
+      // caller act on a specific rule instead of matching on wording.
+      let detail: string | undefined;
+      let code: string | undefined;
+      try {
+        const body = await response.json();
+        if (typeof body?.detail === 'string') {
+          detail = body.detail;
+        } else if (body?.detail && typeof body.detail === 'object') {
+          detail = typeof body.detail.message === 'string' ? body.detail.message : undefined;
+          code = typeof body.detail.code === 'string' ? body.detail.code : undefined;
+        }
+      } catch {
+        // Body was absent or not JSON; the status-based message is the best available.
+      }
+      return [null, createApiError(response.status, response.statusText, detail, code)];
     }
     const data: T = await response.json();
     return [data, null];

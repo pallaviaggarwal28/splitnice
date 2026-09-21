@@ -94,7 +94,7 @@ export default function ExpenseTable({
                   <td className="whitespace-nowrap py-3 pl-3 pr-2">
                     <div className="flex gap-2">
                       <UpdateExpense id={expense.id} size="sm" />
-                      <DeleteExpense id={expense.id} size="sm" />
+                      <DeleteExpense id={expense.id} size="sm" variant="latest" />
                     </div>
                   </td>
                 )}
@@ -137,7 +137,7 @@ export default function ExpenseTable({
                   <td className="whitespace-nowrap py-3 pl-6 pr-3">
                     <div className="flex justify-end gap-3">
                       <UpdateExpense id={expense.id} />
-                      <DeleteExpense id={expense.id} />
+                      <DeleteExpense id={expense.id} variant="full" />
                     </div>
                   </td>
                 )}

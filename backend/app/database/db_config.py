@@ -1,49 +1,39 @@
 from datetime import datetime
-from sqlalchemy import Boolean, create_engine, String, Float, ForeignKey, DateTime, URL, UUID, Index
+from sqlalchemy import Boolean, create_engine, String, Float, ForeignKey, DateTime, UUID, Index
 from sqlalchemy.orm import DeclarativeBase, mapped_column, Mapped
 from sqlalchemy import func
-import os
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy_json import mutable_json_type
 from typing_extensions import Annotated
 import uuid
 
+from app.config import settings
+
 """
 Database Configuration and Models
 
-Connection Flow:
-  1. Local development: 
-     - First time: pipenv install
-     - Then: pipenv shell
-     - Run: python -m app.database.set_up_local_db (creates splitnice user/db)
-     - Finally: pipenv run server
-  2. Docker/K8s: Environment provides POSTGRES_USER/PASSWORD with DB already created
-  3. First startup: api.py lifespan event → pre_start_setup.py → run_migrations_to_head() (Alembic)
-     Then creates default admin user
+Connection settings come from app.config.Settings, which validates them once at
+import time. Missing credentials stop the process immediately rather than surfacing
+later as an authentication error on the first query.
 
-Database credentials from .env:
-  - POSTGRES_USER: Application user (e.g., 'splitnice')
-  - POSTGRES_PASSWORD: Application password
-  - POSTGRES_HOST: Database host (default: localhost for local)
-  - POSTGRES_DB: Database name (e.g., 'splitnice_db')
+Local development:
+  1. First time: pipenv install, then pipenv shell
+  2. Run: python -m app.database.set_up_local_db   (creates the user and database)
+  3. Apply schema: alembic upgrade head
+  4. Start: pipenv run server
 
-Migration Management:
-  - Schema changes are managed via Alembic (app/database/migration.py)
-  - Migrations are stored in alembic/versions/
-  - On app startup, all pending migrations run automatically
-  - To create new migration after schema change: alembic revision --autogenerate -m "description"
-  - To run migrations manually: python -c "from app.database.migration import run_migrations_to_head; run_migrations_to_head()"
+Deployed (Podman Quadlet):
+  POSTGRES_HOST is the database container's name on the internal network, and
+  migrations run in a dedicated oneshot unit before the API container starts. See
+  the Deployment section of README.md.
+
+Migrations:
+  - Managed by Alembic; versions live in alembic/versions/
+  - After changing a model here:  alembic revision --autogenerate -m "description"
+  - To apply:                     alembic upgrade head
 """
 
-DATABASE_URL = URL.create(
-    "postgresql+psycopg",
-    username=os.getenv("POSTGRES_USER"),
-    password=os.getenv("POSTGRES_PASSWORD"),
-    host=os.getenv("POSTGRES_HOST", "localhost"),
-    database=os.getenv("POSTGRES_DB")
-)
-
-engine = create_engine(DATABASE_URL)
+engine = create_engine(settings.database_url)
 
 user_id_foreign_key = Annotated[
     uuid.UUID,
