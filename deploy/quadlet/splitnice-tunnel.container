@@ -1,0 +1,24 @@
+# Cloudflare Tunnel - the only ingress.
+#
+# Dials out to Cloudflare, so there is no port forwarding, the VPS address is never
+# published in DNS, and TLS terminates at the Cloudflare edge. Configure the public
+# hostname in the Zero Trust dashboard to point at http://splitnice-frontend:3000,
+# which resolves on this network.
+
+[Unit]
+Description=Cloudflare Tunnel
+Requires=splitnice-frontend.service
+After=splitnice-frontend.service
+
+[Container]
+ContainerName=splitnice-tunnel
+Image=docker.io/cloudflare/cloudflared:latest
+Network=splitnice.network
+Exec=tunnel --no-autoupdate run
+Secret=splitnice-tunnel-token,type=env,target=TUNNEL_TOKEN
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

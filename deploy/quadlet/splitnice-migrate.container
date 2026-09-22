@@ -1,0 +1,37 @@
+# Alembic migrations, as a oneshot that must exit 0 before the API starts.
+#
+# Separate from application startup on purpose: Alembic has no locking, so two
+# workers running `upgrade head` concurrently deadlock on the same DDL; a failure
+# produces one readable error instead of a restart loop; and the schema can be
+# migrated without starting the app.
+
+[Unit]
+Description=Splitnice database migrations
+Requires=splitnice-db.service
+After=splitnice-db.service
+
+[Container]
+ContainerName=splitnice-migrate
+# Same image as the API, so migration scripts can never drift from the code that
+# expects them.
+Image=localhost/splitnice-backend:latest
+Pull=never
+Network=splitnice.network
+Exec=alembic upgrade head
+
+Environment=ENVIRONMENT=production
+Environment=POSTGRES_USER=splitnice
+Environment=POSTGRES_DB=splitnice_db
+Environment=POSTGRES_HOST=splitnice-db
+Environment=CORS_ALLOW_ORIGINS=[]
+Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
+# Migrations never sign a token, but alembic/env.py imports the application settings
+# to get the database URL, and those settings validate every required value on import.
+Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target

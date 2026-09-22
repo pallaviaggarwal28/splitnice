@@ -1,0 +1,40 @@
+# Next.js. The only container that binds a host port, and only on loopback.
+
+[Unit]
+Description=Splitnice web
+Requires=splitnice-backend.service
+After=splitnice-backend.service
+
+[Container]
+ContainerName=splitnice-frontend
+Image=localhost/splitnice-frontend:latest
+Pull=never
+Network=splitnice.network
+# Loopback only, so the port is unreachable from the LAN or the internet even if the
+# firewall is misconfigured. Public access arrives through the tunnel instead.
+PublishPort=127.0.0.1:3000:3000
+
+Environment=NODE_ENV=production
+# Without the /api suffix - the code appends it.
+Environment=BACKEND_API_BASE_URL=http://splitnice-backend:8000
+# EDIT ME: the canonical public URL, so Auth.js builds correct absolute callback URLs.
+Environment=AUTH_URL=https://splitnice.example.com
+# Auth.js sits behind the tunnel's proxy headers and must trust X-Forwarded-*.
+Environment=AUTH_TRUST_HOST=true
+Secret=splitnice-auth-secret,type=env,target=AUTH_SECRET
+
+# busybox wget, present in the alpine runtime. Gates the tunnel so it cannot serve
+# 502s at the public hostname while Next is still booting.
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:3000/login
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=20s
+HealthTimeout=5s
+Notify=healthy
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

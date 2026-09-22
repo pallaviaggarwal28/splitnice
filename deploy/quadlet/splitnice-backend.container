@@ -1,0 +1,45 @@
+# FastAPI. No PublishPort: the API is reachable only from the frontend container,
+# over the internal network, by container name.
+
+[Unit]
+Description=Splitnice API
+Requires=splitnice-migrate.service
+After=splitnice-migrate.service
+
+[Container]
+ContainerName=splitnice-backend
+Image=localhost/splitnice-backend:latest
+Pull=never
+Network=splitnice.network
+
+# Disables the interactive docs and the OpenAPI schema, so a deployed instance does
+# not publish a browsable inventory of every route and model to anonymous callers.
+Environment=ENVIRONMENT=production
+Environment=POSTGRES_USER=splitnice
+Environment=POSTGRES_DB=splitnice_db
+Environment=POSTGRES_HOST=splitnice-db
+Environment=ENCRYPTION_ALGORITHM=HS256
+Environment=ACCESS_TOKEN_EXPIRE_MINUTES=30
+# Empty on purpose: the browser never calls this API directly, so no cross-origin
+# request is ever made and the CORS middleware is not installed at all. Leaving this
+# unset would fall back to the development default of localhost origins.
+Environment=CORS_ALLOW_ORIGINS=[]
+Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
+Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
+
+# The image has no curl or wget, so the check is made with the interpreter that is
+# already there. Single quotes on the outside are required: systemd consumes double
+# quotes when it parses the unit, which silently truncates the command.
+HealthCmd=python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/")'
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=20s
+HealthTimeout=5s
+Notify=healthy
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

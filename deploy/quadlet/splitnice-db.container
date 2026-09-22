@@ -1,0 +1,41 @@
+# PostgreSQL. No published port: reachable only from other containers on the
+# splitnice network, by container name.
+
+[Unit]
+Description=Splitnice PostgreSQL
+Requires=splitnice-network.service
+After=splitnice-network.service
+
+[Container]
+ContainerName=splitnice-db
+# Pin the major version. Postgres refuses to start against a data directory written
+# by a previous major, so a silent :latest bump would be an outage.
+Image=docker.io/library/postgres:18-alpine
+Network=splitnice.network
+# PGDATA is /var/lib/postgresql/18/docker, which sits inside this mount.
+Volume=splitnice-db.volume:/var/lib/postgresql
+
+Environment=POSTGRES_USER=splitnice
+Environment=POSTGRES_DB=splitnice_db
+# Only applied on the very first boot; checksums cannot be enabled later.
+Environment=POSTGRES_INITDB_ARGS=--data-checksums
+Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
+
+# Notify=healthy holds dependent units until Postgres actually accepts connections.
+# After= alone would only wait for the container to start, and the entrypoint runs a
+# temporary server during first-time initialisation - so migrations would race it on
+# every cold boot. Requires podman 5.0+.
+HealthCmd=pg_isready -U splitnice -d splitnice_db
+HealthInterval=10s
+HealthRetries=5
+HealthStartPeriod=30s
+HealthTimeout=5s
+Notify=healthy
+
+[Service]
+Restart=always
+# First boot runs initdb before the health check can pass.
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

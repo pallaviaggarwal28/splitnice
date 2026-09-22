@@ -312,11 +312,14 @@ at `/run/secrets` or injected as env vars at start, and never appear in the imag
 
 ```bash
 # Generated, not chosen
-podman secret create splitnice-db-password - <<< "$(openssl rand -base64 32)"
-podman secret create splitnice-jwt-secret  - <<< "$(openssl rand -hex 32)"
-podman secret create splitnice-auth-secret - <<< "$(openssl rand -base64 32)"
+printf '%s' "$(openssl rand -base64 32)" | podman secret create splitnice-db-password -
+printf '%s' "$(openssl rand -hex 32)"    | podman secret create splitnice-jwt-secret  -
+printf '%s' "$(openssl rand -base64 32)" | podman secret create splitnice-auth-secret -
 podman secret list
 ```
+
+> **Do not use a here-string.** `podman secret create -` rejects `<<<` with "data must be
+> passed into stdin", and `<<<` appends a trailing newline that becomes part of the secret.
 
 > **Quoting:** do not wrap secret values in quotes. Next.js strips surrounding quotes when
 > reading `.env` files, but Podman and systemd do **not** — a quoted value arrives with the
@@ -338,16 +341,48 @@ podman build -t localhost/splitnice-frontend:latest ./frontend
 The frontend image relies on `output: 'standalone'` in `next.config.ts`, which emits a
 self-contained server bundle with only the production dependencies it actually reaches.
 
+The frontend build is the memory-hungry step: the running stack uses roughly 600 MB and
+`next build` peaks around 1.5–2 GB. At 2 GB of RAM or less it is killed by the OOM killer,
+so add swap first — not needed at 4 GB or above:
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # survives reboot
+```
+
 ### 4. Quadlet unit files
+
+> The ready-to-use files are version controlled in **[`deploy/`](deploy/)** — copy them to
+> the VPS rather than retyping the listings below, which exist to explain the reasoning.
 
 All units live in `~/.config/containers/systemd/`:
 
 ```bash
 mkdir -p ~/.config/containers/systemd
+cp ~/splitnice/deploy/quadlet/* ~/.config/containers/systemd/
 ```
 
 Quadlet files are **not** enabled with `systemctl enable` — they are generated units, so
 enabling them fails. Start-on-boot comes from the `[Install]` section inside each file.
+
+Check them before starting anything. This parses the files and prints the systemd units
+they generate, without creating a container:
+
+```bash
+/usr/libexec/podman/quadlet -dryrun -user
+```
+
+A `converting ...: unsupported key` line means that unit was **skipped entirely** — the
+container will simply not exist, with no other warning.
+
+**Edit the one environment-specific value.** `splitnice-frontend.container` ships a
+placeholder domain, which Auth.js uses to build absolute callback URLs:
+
+```bash
+sed -i 's|https://splitnice.example.com|https://YOUR-DOMAIN|' \
+  ~/.config/containers/systemd/splitnice-frontend.container
+```
 
 **`splitnice.network`**
 
@@ -368,6 +403,8 @@ VolumeName=splitnice-db-data
 ```ini
 [Unit]
 Description=Splitnice PostgreSQL
+Requires=splitnice-network.service
+After=splitnice-network.service
 
 [Container]
 ContainerName=splitnice-db
@@ -377,6 +414,7 @@ Volume=splitnice-db.volume:/var/lib/postgresql
 
 Environment=POSTGRES_USER=splitnice
 Environment=POSTGRES_DB=splitnice_db
+Environment=POSTGRES_INITDB_ARGS=--data-checksums
 Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
 
 HealthCmd=pg_isready -U splitnice -d splitnice_db
@@ -415,13 +453,15 @@ After=splitnice-db.service
 [Container]
 ContainerName=splitnice-migrate
 Image=localhost/splitnice-backend:latest
-PullPolicy=never
+Pull=never
 Network=splitnice.network
 Exec=alembic upgrade head
 
 Environment=POSTGRES_USER=splitnice
 Environment=POSTGRES_DB=splitnice_db
 Environment=POSTGRES_HOST=splitnice-db
+Environment=ENVIRONMENT=production
+Environment=CORS_ALLOW_ORIGINS=[]
 Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
 Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
 
@@ -449,7 +489,7 @@ After=splitnice-migrate.service
 [Container]
 ContainerName=splitnice-backend
 Image=localhost/splitnice-backend:latest
-PullPolicy=never
+Pull=never
 Network=splitnice.network
 
 Environment=ENVIRONMENT=production
@@ -458,11 +498,20 @@ Environment=POSTGRES_DB=splitnice_db
 Environment=POSTGRES_HOST=splitnice-db
 Environment=ENCRYPTION_ALGORITHM=HS256
 Environment=ACCESS_TOKEN_EXPIRE_MINUTES=30
+Environment=CORS_ALLOW_ORIGINS=[]
 Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
 Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
 
+HealthCmd=python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/")'
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=20s
+HealthTimeout=5s
+Notify=healthy
+
 [Service]
 Restart=always
+TimeoutStartSec=120
 
 [Install]
 WantedBy=default.target
@@ -472,6 +521,15 @@ Note there is no `PublishPort`. The API is reachable only from other containers 
 `splitnice` network, by container name. `ENVIRONMENT=production` disables the interactive
 docs and the OpenAPI schema, so a deployed instance does not publish a browsable map of
 every endpoint to anonymous callers.
+
+`CORS_ALLOW_ORIGINS=[]` is set explicitly. Left unset it falls back to the development
+default of `localhost:3000` origins, which installs CORS middleware that nothing in this
+topology needs — the browser never calls this API directly.
+
+The health command uses the interpreter, there being no curl or wget in the image. The
+**single quotes are load-bearing**: systemd consumes double quotes when parsing the unit,
+which truncates the command, and the check then fails forever — leaving the backend
+permanently `activating` and the frontend never starting.
 
 **`splitnice-frontend.container`**
 
@@ -484,7 +542,7 @@ After=splitnice-backend.service
 [Container]
 ContainerName=splitnice-frontend
 Image=localhost/splitnice-frontend:latest
-PullPolicy=never
+Pull=never
 Network=splitnice.network
 PublishPort=127.0.0.1:3000:3000
 
@@ -494,8 +552,16 @@ Environment=AUTH_URL=https://splitnice.example.com
 Environment=AUTH_TRUST_HOST=true
 Secret=splitnice-auth-secret,type=env,target=AUTH_SECRET
 
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:3000/login
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=20s
+HealthTimeout=5s
+Notify=healthy
+
 [Service]
 Restart=always
+TimeoutStartSec=120
 
 [Install]
 WantedBy=default.target
@@ -503,7 +569,8 @@ WantedBy=default.target
 
 `PublishPort=127.0.0.1:3000:3000` binds loopback only, so the port is unreachable from the
 LAN or the internet even if the firewall is misconfigured. `AUTH_TRUST_HOST=true` is needed
-because Auth.js sits behind the tunnel's proxy headers.
+because Auth.js sits behind the tunnel's proxy headers. The health check gates the tunnel,
+so it cannot serve 502s at the public hostname while Next is still booting.
 
 ### 5. Start it
 
@@ -519,6 +586,13 @@ journalctl --user -u splitnice-migrate --no-pager
 Starting only the frontend is enough — `Requires=`/`After=` start the database,
 migrations and backend in order.
 
+`splitnice-migrate` should read `active (exited)`: it is a oneshot that must exit 0 before
+the API starts. Confirm the app is serving on loopback before exposing it publicly:
+
+```bash
+curl -I http://127.0.0.1:3000/login
+```
+
 ### 6. Public access — Cloudflare Tunnel
 
 The tunnel dials *out* to Cloudflare, so no router port forwarding is needed, the home IP
@@ -529,7 +603,7 @@ Create a tunnel in the Cloudflare Zero Trust dashboard, point the public hostnam
 `http://splitnice-frontend:3000`, then store the token:
 
 ```bash
-podman secret create splitnice-tunnel-token - <<< "PASTE_TOKEN_HERE"
+printf '%s' "PASTE_TOKEN_HERE" | podman secret create splitnice-tunnel-token -
 ```
 
 **`splitnice-tunnel.container`**
@@ -571,9 +645,14 @@ Description=Splitnice database backup
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash -c 'podman exec splitnice-db pg_dump -U splitnice -d splitnice_db --format=custom | gzip > %h/backups/splitnice-$(date +%%Y%%m%%d-%%H%%M).dump.gz'
-ExecStartPost=/usr/bin/find %h/backups -name '*.dump.gz' -mtime +14 -delete
+ExecStart=/bin/bash -euo pipefail -c 'podman exec splitnice-db pg_dump -U splitnice -d splitnice_db --format=custom | gzip > %h/backups/splitnice-$(date +%%Y%%m%%d-%%H%%M).dump.gz'
+ExecStartPost=/usr/bin/find %h/backups -name '*.dump.gz' -mtime +30 -delete
 ```
+
+`pipefail` is load-bearing. Bash otherwise reports the exit status of `gzip`, which
+succeeds even when `pg_dump` failed — the unit would look healthy while writing a
+truncated dump, and `ExecStartPost` would then prune the last good backups in its
+favour. With it, a failed dump fails the unit, and `ExecStartPost` does not run.
 
 **`~/.config/systemd/user/splitnice-backup.timer`**
 
@@ -590,7 +669,8 @@ WantedBy=timers.target
 ```
 
 ```bash
-mkdir -p ~/backups
+mkdir -p ~/backups ~/.config/systemd/user
+cp ~/splitnice/deploy/systemd/* ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now splitnice-backup.timer
 ```
@@ -598,29 +678,47 @@ systemctl --user enable --now splitnice-backup.timer
 `Persistent=true` runs a missed backup after the machine was off. These are ordinary
 systemd units rather than Quadlet, so `systemctl enable` is correct here.
 
-Sync `~/backups` off-box — Cloudflare R2 and Backblaze B2 both have free tiers far larger
-than this dataset. **Test a restore before trusting it:**
+Force one now and confirm the file is not empty:
 
 ```bash
-podman exec -i splitnice-db pg_restore -U splitnice -d splitnice_db --clean < backup.dump
+systemctl --user start splitnice-backup.service
+ls -lh ~/backups
 ```
 
-### 8. Automated deploys (optional)
+Sync `~/backups` off-box — Cloudflare R2 and Backblaze B2 both have free tiers far larger
+than this dataset. **Test a restore before trusting it** (the dumps are gzipped):
+
+```bash
+gunzip -c ~/backups/splitnice-YYYYMMDD-HHMM.dump.gz | \
+  podman exec -i splitnice-db pg_restore -U splitnice -d splitnice_db --clean
+```
+
+### 8. Redeploying a new version
+
+```bash
+cd ~/splitnice && git pull
+podman build -t localhost/splitnice-backend:latest  ./backend
+podman build -t localhost/splitnice-frontend:latest ./frontend
+
+systemctl --user restart splitnice-migrate
+systemctl --user restart splitnice-backend splitnice-frontend
+```
+
+`splitnice-migrate` must be restarted explicitly. It is a oneshot with
+`RemainAfterExit=yes`, so systemd considers it already satisfied and will never re-run it
+on its own — new migrations would silently not be applied.
+
+If a unit file changed, copy it into `~/.config/containers/systemd/` again and run
+`systemctl --user daemon-reload` before restarting.
+
+### 9. Automating it (optional)
 
 Install a **self-hosted GitHub Actions runner** on the VPS. It polls outbound, so GitHub
 needs no inbound route to the machine, there are no SSH keys in repository secrets, and
 self-hosted runners do not consume Actions minutes on private repositories.
 
-The workflow then does what you would do by hand:
-
-```bash
-podman build -t localhost/splitnice-backend:latest  ./backend
-podman build -t localhost/splitnice-frontend:latest ./frontend
-systemctl --user restart splitnice-migrate
-systemctl --user restart splitnice-backend splitnice-frontend
-```
-
-Deploy manually until those steps are boring, then automate them.
+The workflow then runs exactly the commands above. Deploy by hand until those steps are
+boring, then automate them.
 
 ---
 
@@ -655,6 +753,9 @@ podman exec -it splitnice-db psql -U splitnice -d splitnice_db
 | Migration cannot reach the database | Podman below 5.0, so `Notify=healthy` is ignored |
 | Auth fails with a correct-looking secret | Value stored with surrounding quotes |
 | Container will not start, no clear error | Missing subuid/subgid ranges for the user |
+| A unit silently does not exist at all | Unsupported key in its `.container` file — check `quadlet -dryrun -user` |
+| Backend stuck `activating`, frontend never starts | Health command failing; run `podman healthcheck run splitnice-backend` |
+| Secret rejected as "data must be passed into stdin" | `<<<` used instead of piping with `printf` |
 
 Validate unit files without starting anything:
 
