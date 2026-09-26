@@ -330,8 +330,24 @@ podman secret list
 Images are built on the VPS and stay there. There is no registry, so no push, no pull, no
 credentials and no egress.
 
+The repository is private, so the VPS needs its own read-only credential. Use a **deploy
+key** rather than a personal access token — it is scoped to this one repository, cannot
+push, and needs no expiry management. Generate it *on the VPS*, as the `splitnice` user,
+so the private key never leaves the machine:
+
 ```bash
-git clone https://github.com/pallaviaggarwal28/splitnice.git ~/splitnice
+ssh-keygen -t ed25519 -C "splitnice-vps" -f ~/.ssh/id_ed25519 -N ""
+cat ~/.ssh/id_ed25519.pub
+```
+
+Add that public key at **Settings → Deploy keys → Add deploy key** on the repository
+(`github.com/pallaviaggarwal28/splitnice/settings/keys`), leaving *Allow write access*
+unchecked. Deploy keys are per-repository; the account-wide **SSH and GPG keys** page is
+the wrong place, as a key there can push to every repository you own.
+
+```bash
+ssh -T git@github.com    # expect a success message, then answer yes to the host key
+git clone git@github.com:pallaviaggarwal28/splitnice.git ~/splitnice
 cd ~/splitnice
 
 podman build -t localhost/splitnice-backend:latest  ./backend
