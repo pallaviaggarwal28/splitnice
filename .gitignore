@@ -73,3 +73,8 @@ alembic/*.pyc
 # Test data file
 backend/request_data.json
 **/request_data.json
+
+# Database dumps - contain real user data, never commit
+*.dump
+*.dump.gz
+backups/
