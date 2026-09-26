@@ -17,8 +17,8 @@ PublishPort=127.0.0.1:3000:3000
 Environment=NODE_ENV=production
 # Without the /api suffix - the code appends it.
 Environment=BACKEND_API_BASE_URL=http://splitnice-backend:8000
-# EDIT ME: the canonical public URL, so Auth.js builds correct absolute callback URLs.
-Environment=AUTH_URL=https://splitnice.example.com
+# The canonical public URL, so Auth.js builds correct absolute callback URLs.
+Environment=AUTH_URL=https://splitnice.se
 # Auth.js sits behind the tunnel's proxy headers and must trust X-Forwarded-*.
 Environment=AUTH_TRUST_HOST=true
 Secret=splitnice-auth-secret,type=env,target=AUTH_SECRET

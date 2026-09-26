@@ -376,13 +376,9 @@ they generate, without creating a container:
 A `converting ...: unsupported key` line means that unit was **skipped entirely** — the
 container will simply not exist, with no other warning.
 
-**Edit the one environment-specific value.** `splitnice-frontend.container` ships a
-placeholder domain, which Auth.js uses to build absolute callback URLs:
-
-```bash
-sed -i 's|https://splitnice.example.com|https://YOUR-DOMAIN|' \
-  ~/.config/containers/systemd/splitnice-frontend.container
-```
+**Nothing in these files needs editing.** `AUTH_URL` is already set to
+`https://splitnice.se`; change it only if the public hostname ever changes, and mirror the
+change in `deploy/quadlet/splitnice-frontend.container` so the repo does not drift.
 
 **`splitnice.network`**
 
@@ -457,10 +453,10 @@ Pull=never
 Network=splitnice.network
 Exec=alembic upgrade head
 
+Environment=ENVIRONMENT=production
 Environment=POSTGRES_USER=splitnice
 Environment=POSTGRES_DB=splitnice_db
 Environment=POSTGRES_HOST=splitnice-db
-Environment=ENVIRONMENT=production
 Environment=CORS_ALLOW_ORIGINS=[]
 Secret=splitnice-db-password,type=env,target=POSTGRES_PASSWORD
 Secret=splitnice-jwt-secret,type=env,target=JWT_ACCESS_SECRET_KEY
@@ -548,7 +544,7 @@ PublishPort=127.0.0.1:3000:3000
 
 Environment=NODE_ENV=production
 Environment=BACKEND_API_BASE_URL=http://splitnice-backend:8000
-Environment=AUTH_URL=https://splitnice.example.com
+Environment=AUTH_URL=https://splitnice.se
 Environment=AUTH_TRUST_HOST=true
 Secret=splitnice-auth-secret,type=env,target=AUTH_SECRET
 
@@ -599,12 +595,52 @@ The tunnel dials *out* to Cloudflare, so no router port forwarding is needed, th
 is never published in DNS, and CGNAT or a dynamic IP stop mattering. TLS terminates at the
 Cloudflare edge.
 
-Create a tunnel in the Cloudflare Zero Trust dashboard, point the public hostname at
-`http://splitnice-frontend:3000`, then store the token:
+**First, delegate the domain to Cloudflare.** `splitnice.se` is registered at Hostup, but
+the tunnel can only create its DNS record if Cloudflare is authoritative for the zone. The
+registration stays with Hostup — only the nameservers move, and Cloudflare's plan for this
+is free.
+
+1. Cloudflare dashboard → **Add a site** → `splitnice.se` → Free plan.
+2. Copy the two assigned nameservers (e.g. `xxx.ns.cloudflare.com`).
+3. Hostup control panel → the domain's **nameserver** settings → replace Hostup's entries
+   with Cloudflare's two.
+4. Wait for Cloudflare to report the zone **Active**. `.se` delegations usually publish
+   within an hour; the dashboard emails you. Verify with
+   `dig +short NS splitnice.se` — it must return the Cloudflare pair, not Hostup's.
+
+Do not continue until the zone is Active, or step 2 below silently creates a record in a
+zone nobody is answering for.
+
+**Then create the tunnel.** Zero Trust dashboard → **Networks → Tunnels → Create a
+tunnel** → type **Cloudflared** → name it `splitnice`. On the *Route traffic* tab add a
+public hostname:
+
+| Field | Value |
+|---|---|
+| Subdomain | *(leave empty for the apex, or `app`)* |
+| Domain | `splitnice.se` |
+| Type | `HTTP` |
+| URL | `splitnice-frontend:3000` |
+
+The URL is the **container name on the podman network**, not `localhost` — cloudflared
+runs in its own container and its `localhost` is not the frontend's. Leave the type as
+`HTTP`: the hop from cloudflared to Next.js is inside the host, and TLS already terminated
+at the edge.
+
+Cloudflare writes the proxied `CNAME` for you; you do not create a DNS record by hand, and
+the VPS IP address never appears in DNS.
+
+Copy the token the dashboard shows on the *Install and run* screen — it is the long string
+after `--token`, not the whole command — and store it:
 
 ```bash
 printf '%s' "PASTE_TOKEN_HERE" | podman secret create splitnice-tunnel-token -
 ```
+
+> If the hostname you chose is **not** the apex `splitnice.se`, update `AUTH_URL` in
+> `splitnice-frontend.container` to match exactly. A mismatch between `AUTH_URL` and the
+> address in the browser bar makes Auth.js issue callbacks to the wrong origin, and login
+> fails with no useful error.
 
 **`splitnice-tunnel.container`**
 

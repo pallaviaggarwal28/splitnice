@@ -28,8 +28,8 @@ systemctl --user daemon-reload
 Copied rather than symlinked, so a later `git pull` cannot change a running unit before
 you are ready for it.
 
-**One value needs editing:** `AUTH_URL` in `splitnice-frontend.container` carries a
-placeholder domain.
+**No edits needed.** `AUTH_URL` in `splitnice-frontend.container` is set to the real
+public hostname, `https://splitnice.se`.
 
 ## Before starting anything
 
