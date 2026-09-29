@@ -13,8 +13,8 @@ import { PasswordInput } from './password-input';
 import Link from 'next/link';
 
 import { useActionState, useEffect } from 'react';
-import { signup } from '@/app/lib/actions';
-import { safeCallbackUrl } from '@/app/lib/utils';
+import { signup } from '@/app/lib/actions/auth-actions';
+import { safeCallbackUrl } from '@/app/lib/navigation-utils';
 import { useSearchParams } from 'next/navigation';
 import { useNotification } from '@/app/ui/notifications/notification-context';
 

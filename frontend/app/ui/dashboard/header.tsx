@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronDownIcon, UserIcon, PowerIcon } from '@heroicons/react/24/outline';
-import { handleSignOut } from '@/app/lib/actions';
+import { handleSignOut } from '@/app/lib/actions/auth-actions';
 import SplitniceLogo from '@/app/ui/splitnice-logo';
 
 interface DashboardHeaderProps {

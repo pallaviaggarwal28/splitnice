@@ -8,8 +8,8 @@ import { ArrowRightIcon } from '@heroicons/react/20/solid';
 import Link from 'next/link';
 
 import { useActionState } from 'react';
-import { authenticate } from '@/app/lib/actions';
-import { safeCallbackUrl } from '@/app/lib/utils';
+import { authenticate } from '@/app/lib/actions/auth-actions';
+import { safeCallbackUrl } from '@/app/lib/navigation-utils';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '../button';
 import { PasswordInput } from './password-input';

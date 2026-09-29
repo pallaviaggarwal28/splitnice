@@ -42,22 +42,6 @@ RETIRED_EMAIL_DOMAIN = "deleted.invalid"
 RETIRED_PASSWORD_SENTINEL = "!retired!"
 
 
-# --- Money tolerances --------------------------------------------------------
-#
-# Not configurable: these define what "settled" means in the ledger, and balance
-# rows already written to the database were pruned according to them. Loosening
-# them at runtime would leave stale non-zero rows that the app now considers
-# settled; tightening them would resurrect pairs that were already pruned.
-
-# Below this, a pairwise balance is considered settled and the pair is removed
-# from the balance sheet entirely.
-EPSILON = 0.005
-
-# Below this, an amount does not count towards "owed to me" / "I owe" totals, and
-# a user counts as having no outstanding balance.
-BALANCE_THRESHOLD = 0.01
-
-
 class Settings(BaseSettings):
     """Environment-driven settings, loaded and validated once at application start."""
 
@@ -212,6 +196,13 @@ class Settings(BaseSettings):
     cleanup_enabled: bool = True
     cleanup_hour: int = Field(default=2, ge=0, le=23)
     cleanup_minute: int = Field(default=0, ge=0, le=59)
+
+    # Reports what the job *would* retire and changes nothing. Defaults to true so
+    # that enabling the scheduler is not by itself destructive: the first thing a new
+    # deployment does is describe its own backlog, which can be checked against the
+    # database before anything is erased. Retiring an account is irreversible - the
+    # personal data is genuinely gone - so the safe setting is the default one.
+    cleanup_dry_run: bool = True
 
     # Tolerance for a run that fires late, e.g. the machine was asleep at 02:00.
     cleanup_misfire_grace_seconds: int = Field(default=3600, ge=0)

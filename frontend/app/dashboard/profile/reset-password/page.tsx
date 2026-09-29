@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { getCurrentLoggedInUser } from '@/app/lib/data';
+import { getCurrentLoggedInUser } from '@/app/lib/api/user-api';
 import { authErrorClassification } from '@/app/lib/errors';
 import SessionExpired from '@/app/ui/common/session-expired';
 import { UpdatePasswordMode } from '@/app/lib/definitions';

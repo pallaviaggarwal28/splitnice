@@ -13,7 +13,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { AuditAction, AuditLogEntry, RecentActionHistory } from '@/app/lib/definitions';
 import { ApiError } from '@/app/lib/errors';
-import { calculateRelativeTime, formatDateTimeToLocal } from '@/app/lib/utils';
+import { calculateRelativeTime, formatDateTimeToLocal } from '@/app/lib/date-utils';
 import { ErrorState } from '@/app/ui/common/error-state';
 
 interface ActionHistoryProps {

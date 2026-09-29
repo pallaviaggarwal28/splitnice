@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { handleSessionExpired } from '@/app/lib/actions';
+import { handleSessionExpired } from '@/app/lib/actions/auth-actions';
 import { NotificationCategory } from '@/app/lib/definitions';
 import { useNotification } from '@/app/ui/notifications/notification-context';
 

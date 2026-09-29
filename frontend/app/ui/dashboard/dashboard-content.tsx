@@ -43,11 +43,11 @@ export default function DashboardContent({
 
   return (
     <>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <Suspense fallback={<CardsSkeleton />}>
-          <CardWrapper finalBalance={finalBalance} />
-        </Suspense>
-      </div>
+      {/* CardWrapper lays out its own grid of three cards, so there is no outer grid
+          here to fix the card count. */}
+      <Suspense fallback={<CardsSkeleton />}>
+        <CardWrapper finalBalance={finalBalance} />
+      </Suspense>
       <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-4 lg:grid-cols-8">
         <BalanceDetails
           balanceData={balanceData}

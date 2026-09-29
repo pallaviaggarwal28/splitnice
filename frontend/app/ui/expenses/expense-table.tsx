@@ -1,7 +1,10 @@
 import Link from 'next/link';
+import { LockClosedIcon } from '@heroicons/react/24/outline';
 import { ExpenseDetails } from '@/app/lib/definitions';
-import { formatDateToLocal } from '@/app/lib/utils';
-import { UpdateExpense, DeleteExpense } from '@/app/ui/expenses/buttons';
+import { formatDateToLocal } from '@/app/lib/date-utils';
+import { formatMoney } from '@/app/lib/money-utils';
+import { UpdateExpense, DeleteExpense } from '@/app/ui/expenses/expense-buttons';
+import CategoryBadge from './category-badge';
 
 export default function ExpenseTable({
   expenses,
@@ -89,17 +92,36 @@ export default function ExpenseTable({
                 <td
                   className={`whitespace-nowrap py-3 pr-2 ${isFull ? 'pl-6' : 'pl-3'}`}
                 >
-                  <div className="flex gap-2">
-                    <UpdateExpense id={expense.id} size={isFull ? 'md' : 'sm'} />
-                    <DeleteExpense
-                      id={expense.id}
-                      size={isFull ? 'md' : 'sm'}
-                      variant={variant}
-                    />
-                  </div>
+                  {expense.groupArchived ? (
+                    /* The group's ledger is frozen, so the backend refuses both of
+                       these. Offering them would only produce a rejection. */
+                    <span
+                      className="flex items-center text-gray-300"
+                      title={`${expense.groupName ?? 'This group'} is archived, so this expense can no longer be changed.`}
+                    >
+                      <LockClosedIcon className={isFull ? 'w-5' : 'w-4'} />
+                      <span className="sr-only">
+                        Locked - {expense.groupName ?? 'the group'} is archived
+                      </span>
+                    </span>
+                  ) : (
+                    <div className="flex gap-2">
+                      <UpdateExpense id={expense.id} size={isFull ? 'md' : 'sm'} />
+                      <DeleteExpense
+                        id={expense.id}
+                        description={expense.description}
+                        size={isFull ? 'md' : 'sm'}
+                      />
+                    </div>
+                  )}
                 </td>
+                {/* The category rides alongside the description rather than taking a
+                    column of its own, so the compact "latest" variant stays narrow. */}
                 <td className="whitespace-nowrap py-3 pl-6 pr-3">
-                  {expense.description}
+                  <div className="flex items-center gap-2">
+                    <CategoryBadge category={expense.category} />
+                    <span>{expense.description}</span>
+                  </div>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3">
                   {nameOf(expense.paidById)}
@@ -112,14 +134,14 @@ export default function ExpenseTable({
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3">
-                  {expense.amount}
+                  {formatMoney(expense.amount, expense.currency)}
                 </td>
                 {isFull && (
                   <td className="whitespace-nowrap px-3 py-3">
                     {Object.entries(expense.amountOwnedPerParticipant).map(
                       ([userId, amountOwned]) => (
                         <div key={userId}>
-                          {nameOf(userId)}: {amountOwned}
+                          {nameOf(userId)}: {formatMoney(amountOwned, expense.currency)}
                         </div>
                       ),
                     )}

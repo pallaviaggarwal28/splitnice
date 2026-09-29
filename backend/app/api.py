@@ -1,12 +1,15 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from app.service import user_service, auth_service
+from app.service import group_service, user_service, auth_service
 from starlette.middleware.cors import CORSMiddleware
 from app.service.expense import expense_service
 from app.database.db_config import engine
 from sqlalchemy.orm import Session
 from app.database.migration import run_migrations_to_head
 from app.service.pre_start_setup import seed_admin_user
+# Imported even though the scheduler is not started, so that the module is type-checked
+# and import-clean on every boot rather than only on the day someone enables it.
+from app.jobs.account_cleanup import start_account_cleanup, stop_account_cleanup  # noqa: F401
 from app.config import settings
 
 
@@ -21,7 +24,20 @@ async def lifespan(app: FastAPI):
         await seed_admin_user(session)
         # await load_user_data_cache(session)
         # await load_all_participant_data(session)
+
+    # Permanently retires accounts whose grace period has elapsed - see
+    # app/jobs/account_cleanup.py. Deliberately not started: retirement is
+    # irreversible, so it is switched on knowingly rather than by deploying.
+    #
+    # To enable, uncomment the two lines below and the one after `yield`.
+    # CLEANUP_DRY_RUN defaults to true, so the first runs only log what they would
+    # retire; set CLEANUP_DRY_RUN=false once that backlog looks right.
+    #
+    # cleanup_task = start_account_cleanup()
+
     yield
+
+    # await stop_account_cleanup(cleanup_task)
     # await clear_user_data_cache()
     # await clear_participant_data_cache()
 
@@ -40,6 +56,7 @@ app = FastAPI(
 )
 app.include_router(auth_service.router, prefix=prefix_path+"/auth", tags = ["Auth"])
 app.include_router(expense_service.router, prefix=prefix_path+"/expenses", tags = ["Expenses"])
+app.include_router(group_service.router, prefix=prefix_path+"/groups", tags = ["Groups"])
 app.include_router(user_service.router, prefix=prefix_path+"/users", tags = ["Users"])
 
 # Installed only when explicit origins are configured. In the deployed topology the

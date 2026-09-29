@@ -63,11 +63,11 @@ export function CardSkeleton() {
 
 export function CardsSkeleton() {
   return (
-    <>
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <CardSkeleton />
       <CardSkeleton />
       <CardSkeleton />
-    </>
+    </div>
   );
 }
 
@@ -357,5 +357,96 @@ export function SettlementHistorySkeleton() {
         </div>
       </div>
     </div>
+  );
+}
+
+export function GroupCardSkeleton() {
+  return (
+    <div className={`${shimmer} relative h-36 overflow-hidden rounded-lg border border-gray-200 bg-white p-4`}>
+      <div className="h-4 w-32 rounded-md bg-gray-200" />
+      <div className="mt-3 h-3 w-full rounded-md bg-gray-100" />
+      <div className="mt-2 h-3 w-2/3 rounded-md bg-gray-100" />
+      <div className="mt-8 h-3 w-40 rounded-md bg-gray-100" />
+    </div>
+  );
+}
+
+export function GroupListSkeleton() {
+  return (
+    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <GroupCardSkeleton />
+      <GroupCardSkeleton />
+      <GroupCardSkeleton />
+    </div>
+  );
+}
+
+export function GroupMemberRowSkeleton() {
+  return (
+    <div className="flex items-center justify-between gap-3 py-3">
+      <div className="w-full">
+        <div className="h-4 w-32 rounded-md bg-gray-200" />
+        <div className="mt-2 h-3 w-48 rounded-md bg-gray-100" />
+      </div>
+      <div className="h-6 w-16 flex-shrink-0 rounded-full bg-gray-100" />
+    </div>
+  );
+}
+
+export function GroupDetailsSkeleton() {
+  return (
+    <div className="w-full">
+      <div className={`${shimmer} relative mb-6 h-6 w-64 overflow-hidden rounded-md bg-gray-100`} />
+      <div className={`${shimmer} relative overflow-hidden rounded-lg border border-gray-200 bg-white p-4`}>
+        <div className="h-4 w-24 rounded-md bg-gray-200" />
+        <div className="mt-4 divide-y divide-gray-100">
+          <GroupMemberRowSkeleton />
+          <GroupMemberRowSkeleton />
+          <GroupMemberRowSkeleton />
+        </div>
+      </div>
+      <div className="mt-6">
+        <ExpenseTableSkeleton />
+      </div>
+    </div>
+  );
+}
+
+export function SpendByCategorySkeleton() {
+  return (
+    <div className={`${shimmer} relative flex w-full flex-col overflow-hidden`}>
+      <div className="mb-4 h-8 w-40 rounded-md bg-gray-100" />
+      {/* Matches the date inputs, which render above every state of the panel, so the
+          controls do not appear to jump in once the data arrives. */}
+      <div className="mb-4 flex gap-3">
+        <div className="h-12 w-36 rounded-md bg-gray-100" />
+        <div className="h-12 w-36 rounded-md bg-gray-100" />
+      </div>
+      <div className="flex grow flex-col gap-6 rounded-xl bg-gray-100 p-4 lg:flex-row">
+        {/* The donut, as a ring rather than a disc, so the placeholder has the shape
+            of what replaces it. */}
+        <div className="mx-auto h-56 w-56 shrink-0 rounded-full border-[28px] border-gray-200" />
+        <div className="flex w-full flex-col gap-3">
+          {[...Array(5)].map((_, index) => (
+            <div key={index} className="flex items-center justify-between">
+              <div className="h-5 w-32 rounded-md bg-gray-200" />
+              <div className="h-5 w-20 rounded-md bg-gray-200" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Stand-in for a SelectFilter while its options are still loading.
+ *
+ * Sized to the select it replaces so the toolbar around it does not shift when the
+ * real control arrives.
+ */
+export function FilterSkeleton() {
+  return (
+    <div className={`${shimmer} relative h-[38px] w-36 overflow-hidden rounded-md bg-gray-100`} />
   );
 }

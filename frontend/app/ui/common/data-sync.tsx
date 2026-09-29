@@ -2,7 +2,7 @@
 
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useState, useEffect } from 'react';
-import { calculateRelativeTime } from '@/app/lib/utils';
+import { calculateRelativeTime } from '@/app/lib/date-utils';
 
 export default function DataSync({
   onRefresh,

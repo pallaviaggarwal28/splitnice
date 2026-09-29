@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState, useEffect, startTransition } from 'react';
-import { updatePasswordWithValidation, handleUpdatePassword } from '@/app/lib/actions';
+import { validateUpdatePasswordForm, handleUpdatePassword } from '@/app/lib/actions/password-actions';
 import { UpdatePasswordMode } from '@/app/lib/definitions';
 import { ExclamationCircleIcon, KeyIcon } from '@heroicons/react/24/outline';
 import { ConfirmationDialog } from '@/app/ui/confirmation-dialog';
@@ -30,7 +30,7 @@ export default function UpdatePasswordForm({ mode, userEmail: propEmail }: Updat
 
   const [validationState, validationAction, isPending] = useActionState(
     (prevState: any, formData: FormData) =>
-      updatePasswordWithValidation(mode, prevState, formData),
+      validateUpdatePasswordForm(mode, prevState, formData),
     null
   );
 

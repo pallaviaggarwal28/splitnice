@@ -1,13 +1,13 @@
 from fastapi import APIRouter, HTTPException, Query
-from app.model.user import UserDetails, ProfileDetails
+from app.model.user import UserDetails, ProfileDetails, UserName
 from app.model.audit import AuditAction
 from app.database.user_queries import get_users, get_user_by_id, get_user_by_email, delete_user_from_db, deactivate_user, reactivate_user, check_user_exists, get_user_by_email_including_inactive, get_user_profile_status, update_user_name_db
 from app.database.audit_queries import log_user_action, get_recent_action_summary
 from app.model.audit import RecentActionHistory
 from app.deps import CurrentUser, SessionDep, SuperUser
 from app.cache import get_participants_details
-from app.service.expense.expense_calculation import get_outstanding_balance
-from app.config import BALANCE_THRESHOLD, settings
+from app.service.expense.expense_calculation import format_outstanding, get_outstanding_balance
+from app.config import settings
 from uuid import UUID
 
 router = APIRouter()
@@ -36,11 +36,12 @@ async def delete_user_by_email(user_email: str, db: SessionDep, current_user: Su
     user = await get_user_by_email(user_email, db)
 
     # Check pending expenses
-    outstanding_amount = await get_outstanding_balance(user.id, db)
-    if outstanding_amount > BALANCE_THRESHOLD:
+    # Exact Decimal arithmetic, so an empty dict means settled in every currency.
+    outstanding = await get_outstanding_balance(user.id, db)
+    if outstanding:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot delete user with pending balance: {outstanding_amount}"
+            detail=f"Cannot delete user with pending balance: {format_outstanding(outstanding)}"
         )
 
     await delete_user_from_db(user, db)
@@ -79,15 +80,15 @@ async def get_all_participants(db: SessionDep, current_user: CurrentUser):
 async def deactivate_profile(db: SessionDep, current_user: CurrentUser):
     """Deactivate current user's profile with 30-day grace period."""
     # Check pending expenses
-    outstanding_amount = await get_outstanding_balance(current_user.id, db)
-    if outstanding_amount > BALANCE_THRESHOLD:
+    outstanding = await get_outstanding_balance(current_user.id, db)
+    if outstanding:
         # Structured so the client can tell this apart from any other 400 and offer a
         # way to settle up, rather than parsing the sentence back out of the message.
         raise HTTPException(
             status_code=400,
             detail={
                 "code": "PENDING_BALANCE",
-                "message": f"You have an outstanding balance of {outstanding_amount}. "
+                "message": f"You have an outstanding balance of {format_outstanding(outstanding)}. "
                            "Settle all balances before deactivating your profile.",
             }
         )
@@ -101,7 +102,7 @@ async def deactivate_profile(db: SessionDep, current_user: CurrentUser):
     return {"message": "Profile deactivated. You can recover within 30 days."}
 
 @router.put("/update-user-name", response_model=UserDetails)
-async def update_user_name(name: str, db: SessionDep, current_user: CurrentUser):
+async def update_user_name(name: UserName, db: SessionDep, current_user: CurrentUser):
     """Update current user's name."""
     result = await update_user_name_db(current_user.email, name, db)
     

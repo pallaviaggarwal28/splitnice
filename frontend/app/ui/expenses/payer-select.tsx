@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { UserCircleIcon } from '@heroicons/react/24/outline';
-import { isValidEmail } from '@/app/lib/utils';
+import { isValidEmail } from '@/app/lib/validation-utils';
 
 export type PayerOption = {
   value: string;

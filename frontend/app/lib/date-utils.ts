@@ -1,3 +1,9 @@
+/**
+ * Date and time presentation.
+ *
+ * All default to the sv-SE locale, matching the money helpers, so a date and an amount
+ * rendered side by side never disagree about which conventions they are following.
+ */
 export const formatDateToLocal = (
   dateStr: string,
   locale: string = 'sv-SE',
@@ -11,10 +17,6 @@ export const formatDateToLocal = (
   const formatter = new Intl.DateTimeFormat(locale, options);
   return formatter.format(date);
 };
-
-const validEmailRegex = RegExp(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)
-
-export const isValidEmail = (email: string) => validEmailRegex.test(email);
 
 export const formatDateTimeToLocal = (
   dateStr: string,
@@ -60,10 +62,32 @@ export const calculateRelativeTime = (value: Date | string): string => {
   return `${diffYears} years ago`;
 };
 
-// Accepts a callbackUrl from the query string only if it points back at this site.
-// "https://evil.com" is rejected by the leading-slash check; "//evil.com" gets past
-// that one but is protocol-relative, so the browser resolves it to another origin.
-export const safeCallbackUrl = (value: string | null, fallback = '/dashboard') => {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return fallback;
-  return value;
+/**
+ * A calendar day as YYYY-MM-DD, the form both `<input type="date">` and the spending
+ * API use.
+ *
+ * Built from the local date parts rather than `toISOString()`, which converts to UTC
+ * first: for anyone east of Greenwich, `toISOString()` on a date near midnight
+ * reports the previous day, silently shifting a report window by one day.
+ */
+export const toIsoDate = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+/** Matches DEFAULT_REPORT_WINDOW_DAYS in the backend's app/util/date_util.py. */
+export const DEFAULT_SPEND_WINDOW_DAYS = 365;
+
+/**
+ * The trailing twelve months, ending today.
+ *
+ * Resolved explicitly rather than left to the backend's own default, so the date
+ * inputs can show the user which window they are actually looking at.
+ */
+export const defaultSpendWindow = (today: Date = new Date()) => {
+  const from = new Date(today);
+  from.setDate(from.getDate() - DEFAULT_SPEND_WINDOW_DAYS);
+  return { fromDate: toIsoDate(from), toDate: toIsoDate(today) };
 };

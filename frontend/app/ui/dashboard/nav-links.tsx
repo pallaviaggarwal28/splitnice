@@ -1,8 +1,10 @@
 'use client';
 import {
+  ChartPieIcon,
   HomeIcon,
   DocumentDuplicateIcon,
   PlusIcon,
+  UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -11,6 +13,8 @@ import clsx from 'clsx';
 const links = [
   { name: 'Home', href: '/dashboard', icon: HomeIcon, exact: true },
   { name: 'Expenses', href: '/dashboard/expenses', icon: DocumentDuplicateIcon, exact: true },
+  { name: 'Groups', href: '/dashboard/groups', icon: UserGroupIcon, exact: false },
+  { name: 'Insights', href: '/dashboard/insights', icon: ChartPieIcon, exact: false },
   {
     name: 'Create Expense',
     href: '/dashboard/expenses/create',

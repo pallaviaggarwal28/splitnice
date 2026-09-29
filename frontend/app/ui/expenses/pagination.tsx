@@ -3,6 +3,7 @@
 import { ArrowLeftIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
 import clsx from 'clsx';
 import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 const generatePagination = (currentPage: number, totalPages: number) => {
   const delta = 2;
@@ -31,12 +32,6 @@ const generatePagination = (currentPage: number, totalPages: number) => {
   return rangeWithDots;
 };
 
-const createPageURL = (pageNumber: number | string) => {
-  const params = new URLSearchParams();
-  params.set('page', pageNumber.toString());
-  return `/dashboard/expenses?${params.toString()}`;
-};
-
 export default function Pagination({
   totalPages,
   currentPage,
@@ -44,6 +39,17 @@ export default function Pagination({
   totalPages: number;
   currentPage: number;
 }) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Built from the current query string so paging keeps the active category filter;
+  // a fresh URLSearchParams would silently reset it on every page change.
+  const createPageURL = (pageNumber: number | string) => {
+    const params = new URLSearchParams(searchParams);
+    params.set('page', pageNumber.toString());
+    return `${pathname}?${params.toString()}`;
+  };
+
   if (totalPages <= 1) return null;
 
   const allPages = generatePagination(currentPage, totalPages);

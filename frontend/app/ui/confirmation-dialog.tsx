@@ -18,6 +18,14 @@ interface ConfirmationDialogProps {
   error?: string;
   /** Optional way out of the blocker, e.g. a link to the page where it can be fixed. */
   errorAction?: ReactNode;
+  /**
+   * A consequence the user should weigh before confirming, shown above the buttons.
+   *
+   * Distinct from `error`: an error means the action was refused and leaves the
+   * confirm button hidden, whereas a notice means it will succeed and the user should
+   * know what it will do.
+   */
+  notice?: ReactNode;
 }
 
 export function ConfirmationDialog({
@@ -32,6 +40,7 @@ export function ConfirmationDialog({
   isDangerous = false,
   error,
   errorAction,
+  notice,
 }: ConfirmationDialogProps) {
   if (!isOpen) return null;
 
@@ -44,10 +53,17 @@ export function ConfirmationDialog({
         aria-modal="true"
         aria-labelledby="confirmation-dialog-title"
         aria-describedby="confirmation-dialog-description"
-        className="bg-white rounded-lg shadow-lg p-6 max-w-sm mx-4"
+        className={`bg-white rounded-lg shadow-lg p-6 mx-4 ${
+          notice && !error ? 'max-w-md' : 'max-w-sm'
+        }`}
       >
         <h3 id="confirmation-dialog-title" className="text-lg font-semibold text-gray-900 mb-3">{title}</h3>
         <p id="confirmation-dialog-description" className="text-sm text-gray-600 mb-6">{description}</p>
+
+        {/* Suppressed once the action has been refused: the consequence of a deletion
+            that cannot happen is not what the user needs to read. Rendered bare so a
+            notice that decides it has nothing to say leaves no spacing behind. */}
+        {!error ? notice : null}
 
         {error ? (
           <div role="alert" className="mb-6 rounded-md border border-red-200 bg-red-50 p-3">

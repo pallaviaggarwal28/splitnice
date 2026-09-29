@@ -1,6 +1,6 @@
 import SideNav from '@/app/ui/dashboard/sidenav';
 import Header from '@/app/ui/dashboard/header';
-import { getCurrentLoggedInUser } from '@/app/lib/data';
+import { getCurrentLoggedInUser } from '@/app/lib/api/user-api';
 import { Suspense } from 'react';
 
 async function HeaderContent() {

@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import SettlementHistoryView from '@/app/ui/dashboard/settlement-history';
 import { SettlementHistorySkeleton } from '@/app/ui/skeletons';
-import { fetchSettlementHistory } from '@/app/lib/data';
+import { fetchSettlementHistory } from '@/app/lib/api/expense-api';
 
 export function generateStaticParams() {
   return [{ userId: 'placeholder' }];

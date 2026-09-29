@@ -2,7 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { lusitana } from '@/app/ui/fonts';
-import { ParticipantSummary } from '@/app/lib/definitions';
+import { Currency, Money, ParticipantSummary } from '@/app/lib/definitions';
+import {
+  absMoney,
+  compareMoney,
+  currencyFractionDigits,
+  formatMoney,
+  subtractMoney,
+  toAmountInputValue,
+  toMinorUnits,
+} from '@/app/lib/money-utils';
 import { ArrowPathIcon, XCircleIcon } from '@heroicons/react/24/outline';
 
 interface SettleUpModalProps {
@@ -12,33 +21,41 @@ interface SettleUpModalProps {
     fromUser: ParticipantSummary;
     toUser: ParticipantSummary;
   };
-  balanceAmount: number;
-  onSuccess: (settledAmount: number) => void;
-  onSettleUp: (fromUserId: string, toUserId: string, amount: number) => Promise<{ success: boolean; error?: string; message?: string }>;
+  balanceAmount: Money;
+  // A settlement clears a debt in the currency that debt is held in; there is no
+  // conversion, so the currency is fixed by the balance being settled and is not
+  // something the user chooses here.
+  currency: Currency;
+  onSuccess: (settledAmount: Money, currency: Currency) => void;
+  onSettleUp: (fromUserId: string, toUserId: string, amount: Money, currency: Currency) => Promise<{ success: boolean; error?: string; message?: string }>;
 }
 
 type SettleUpStatus = 'idle' | 'loading' | 'error' | 'confirming';
-
-// Money is compared to two decimal places, so anything under half a paisa is equal.
-const EPSILON = 0.005;
 
 export default function SettleUpModal({
   isOpen,
   onClose,
   users,
   balanceAmount,
+  currency,
   onSuccess,
   onSettleUp,
 }: SettleUpModalProps): React.ReactNode {
+  // The direction is already decided by the caller, so only the magnitude is offered.
+  const balanceDue = absMoney(balanceAmount, currency);
+  const fractionDigits = currencyFractionDigits(currency);
+
   // Settling in full is by far the common case, so the outstanding balance is the
   // starting value rather than a placeholder - a placeholder is only a hint and is
   // never submitted, so leaving it untouched read as an empty field.
-  const balanceDue = Math.round(Math.abs(balanceAmount) * 100) / 100;
-  const [settleAmount, setSettleAmount] = useState<string>(balanceDue.toFixed(2));
+  const [settleAmount, setSettleAmount] = useState<string>(
+    toAmountInputValue(balanceDue, currency),
+  );
   const [status, setStatus] = useState<SettleUpStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string>('');
 
-  const isSettlingInFull = Math.abs(Number(settleAmount) - balanceDue) < EPSILON;
+  // Both sides are exact, so "in full" is an equality rather than a tolerance.
+  const isSettlingInFull = compareMoney(settleAmount, balanceDue, currency) === 0;
 
   // Held in a ref because the parent recreates this on every render, which would
   // otherwise re-bind the listener each time the balances re-render.
@@ -62,29 +79,37 @@ export default function SettleUpModal({
 
   if (!isOpen) return null;
 
+  // A currency with no minor unit cannot take a decimal point at all: half a yen is
+  // not an amount anyone can pay, so the input refuses to accept one.
+  const amountPattern = fractionDigits === 0
+    ? /^\d*$/
+    : new RegExp(`^\\d*\\.?\\d{0,${fractionDigits}}$`);
+
   const handleAmountChange = (value: string) => {
     // Allow empty value for UX (user can clear input), but only numeric decimals if provided
-    if (value === '' || /^\d*\.?\d{0,2}$/.test(value)) {
+    if (value === '' || amountPattern.test(value)) {
       setSettleAmount(value);
       setErrorMessage('');
     }
   };
 
   const validateInput = (): boolean => {
-    const amount = Number(settleAmount);
+    const amountInMinorUnits = toMinorUnits(settleAmount, currency);
 
-    if (settleAmount.trim() === '' || Number.isNaN(amount)) {
+    if (settleAmount.trim() === '' || Number.isNaN(amountInMinorUnits)) {
       setErrorMessage('Please enter a valid amount');
       return false;
     }
 
-    if (amount <= 0) {
+    if (amountInMinorUnits <= 0) {
       setErrorMessage('Amount must be greater than 0');
       return false;
     }
 
-    if (amount - balanceDue > EPSILON) {
-      setErrorMessage(`Amount cannot exceed the outstanding balance of ${balanceDue.toFixed(2)}`);
+    if (compareMoney(settleAmount, balanceDue, currency) > 0) {
+      setErrorMessage(
+        `Amount cannot exceed the outstanding balance of ${formatMoney(balanceDue, currency)}`,
+      );
       return false;
     }
 
@@ -103,8 +128,10 @@ export default function SettleUpModal({
     setStatus('loading');
 
     try {
-      const amount = Number(settleAmount);
-      const result = await onSettleUp(users.fromUser.id, users.toUser.id, amount);
+      // Normalised before it leaves the browser, so the backend is never asked to
+      // settle an amount at a precision the currency cannot be paid in.
+      const amount = toAmountInputValue(settleAmount, currency);
+      const result = await onSettleUp(users.fromUser.id, users.toUser.id, amount, currency);
 
       if (!result.success) {
         setStatus('error');
@@ -115,7 +142,7 @@ export default function SettleUpModal({
       // Confirmation is a toast owned by the root layout. Showing it here instead
       // would be unreliable: settling the last balance empties the balance sheet, and
       // the re-render that follows takes this modal with it.
-      onSuccess(amount);
+      onSuccess(amount, currency);
     } catch {
       // onSettleUp resolves with an error for anything the backend reported, so
       // reaching here means the action itself failed - the amount is unchanged.
@@ -129,7 +156,7 @@ export default function SettleUpModal({
     setErrorMessage('');
   };
 
-  const settledAmountLabel = Number(settleAmount).toFixed(2);
+  const settledAmountLabel = formatMoney(settleAmount, currency);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
@@ -156,27 +183,37 @@ export default function SettleUpModal({
                 <label htmlFor="settle-amount" className="block text-sm font-medium text-gray-700">
                   Amount to Settle
                 </label>
-                <span className="text-xs text-gray-500">Outstanding: {balanceDue.toFixed(2)}</span>
+                <span className="text-xs text-gray-500">
+                  Outstanding: {formatMoney(balanceDue, currency)}
+                </span>
               </div>
-              <input
-                id="settle-amount"
-                type="text"
-                inputMode="decimal"
-                value={settleAmount}
-                onChange={(e) => handleAmountChange(e.target.value)}
-                autoFocus
-                aria-invalid={!!errorMessage}
-                aria-describedby={errorMessage ? 'settle-amount-error' : undefined}
-                className={`w-full rounded-lg border py-2 px-3 text-gray-900 focus:outline-none focus:ring-1 ${
-                  errorMessage
-                    ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
-                    : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
-                }`}
-              />
+              {/* The code sits against the field so the amount being typed is never
+                  ambiguous about its currency. It is fixed, not editable: a
+                  settlement clears a debt in the currency that debt is held in. */}
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-medium text-gray-500">
+                  {currency}
+                </span>
+                <input
+                  id="settle-amount"
+                  type="text"
+                  inputMode="decimal"
+                  value={settleAmount}
+                  onChange={(e) => handleAmountChange(e.target.value)}
+                  autoFocus
+                  aria-invalid={!!errorMessage}
+                  aria-describedby={errorMessage ? 'settle-amount-error' : undefined}
+                  className={`w-full rounded-lg border py-2 pl-14 pr-3 text-gray-900 focus:outline-none focus:ring-1 ${
+                    errorMessage
+                      ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
+                      : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
+                  }`}
+                />
+              </div>
               {!isSettlingInFull && (
                 <button
                   type="button"
-                  onClick={() => handleAmountChange(balanceDue.toFixed(2))}
+                  onClick={() => handleAmountChange(toAmountInputValue(balanceDue, currency))}
                   className="mt-2 text-sm font-medium text-blue-600 hover:text-blue-700"
                 >
                   Settle full amount
@@ -222,7 +259,8 @@ export default function SettleUpModal({
               </p>
               {!isSettlingInFull && (
                 <p className="mt-2 text-center text-xs text-gray-600">
-                  {(balanceDue - Number(settleAmount)).toFixed(2)} will remain outstanding.
+                  {formatMoney(subtractMoney(balanceDue, settleAmount, currency), currency)} will
+                  remain outstanding.
                 </p>
               )}
             </div>

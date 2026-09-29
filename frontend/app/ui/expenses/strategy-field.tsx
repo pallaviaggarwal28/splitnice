@@ -1,7 +1,7 @@
 'use client';
 
 import { SplitStrategy } from '@/app/lib/definitions';
-import ErrorMessage from './error';
+import ErrorMessage from '@/app/ui/common/error-message';
 
 interface StrategyFieldProps {
   value: SplitStrategy;

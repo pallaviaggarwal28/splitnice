@@ -3,11 +3,12 @@ import { ProfileDetails } from '@/app/lib/definitions';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { handleDeactivateProfile, handleUpdateName } from '@/app/lib/actions';
-import { formatDateToLocal } from '@/app/lib/utils';
+import { handleDeactivateProfile, handleUpdateName } from '@/app/lib/actions/user-actions';
+import { formatDateToLocal } from '@/app/lib/date-utils';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import { PencilIcon } from '@heroicons/react/24/outline';
 import { ConfirmationDialog } from '@/app/ui/confirmation-dialog';
+import { ErrorActionLink } from '@/app/ui/common/error-action-link';
 import { useNotification } from '@/app/ui/notifications/notification-context';
 
 interface UserProfileProps {
@@ -26,14 +27,6 @@ export default function UserProfile({ profileData, actionHistory }: UserProfileP
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // `cacheComponents` wraps each route segment in a hidden <Activity> boundary, so
-  // navigating away from this page does NOT unmount it - the tree is kept alive to
-  // preserve its state, and returning shows the very same instance. Left alone, the
-  // "View balances" link would therefore send the user off to settle up and then hand
-  // them back a still-open dialog reporting a balance they have just cleared.
-  // Activity does tear effects down while a segment is hidden, so this cleanup is the
-  // hook for "the user has left": dismiss the dialog while it is off screen, which
-  // also avoids the flash a reset-on-return would produce.
   useEffect(() => {
     return () => {
       setShowConfirmDeactivate(false);
@@ -226,12 +219,7 @@ export default function UserProfile({ profileData, actionHistory }: UserProfileP
                 error={deactivateError?.message}
                 errorAction={
                   deactivateError?.blockedByBalance ? (
-                    <Link
-                      href="/dashboard"
-                      className="inline-flex items-center rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700"
-                    >
-                      View balances
-                    </Link>
+                    <ErrorActionLink href="/dashboard">View balances</ErrorActionLink>
                   ) : null
                 }
               />

@@ -2,10 +2,14 @@
 
 import { UserCircleIcon } from '@heroicons/react/24/outline';
 import { MultiSelect, Option } from 'react-multi-select-component';
-import { ParticipantOption } from './expense-form-values';
-import ErrorMessage from './error';
+import { ParticipantOption } from './participant-option';
+import ErrorMessage from './error-message';
 
-interface ParticipantsFieldProps {
+interface ParticipantMultiSelectProps {
+  /** Distinct per form, since the widget is labelled by id rather than a <label for>. */
+  id: string;
+  label: string;
+  placeholder: string;
   options: ParticipantOption[];
   value: ParticipantOption[];
   onChange: (selected: ParticipantOption[]) => void;
@@ -14,24 +18,36 @@ interface ParticipantsFieldProps {
   error?: string[];
 }
 
-export default function ParticipantsField({
+/**
+ * Pick people, with search-by-email for anyone not already listed.
+ *
+ * Shared by the expense form (participants) and the group forms (members): both are
+ * the same interaction over the same option shape, differing only in wording.
+ */
+export default function ParticipantMultiSelect({
+  id,
+  label,
+  placeholder,
   options,
   value,
   onChange,
   filterOptions,
   isSearching,
   error,
-}: ParticipantsFieldProps) {
+}: ParticipantMultiSelectProps) {
+  const labelId = `${id}-label`;
+  const errorId = `${id}-error`;
+
   return (
     <div className="mb-4">
-      <span id="participants-label" className="mb-3 block text-sm font-medium">
-        Choose participants
+      <span id={labelId} className="mb-3 block text-sm font-medium">
+        {label}
       </span>
       {/*
         MultiSelect's search box is a plain text input inside this form, and the
         library deliberately leaves Enter alone there (it only preventDefaults for
         non-text targets). Enter therefore reaches the form and triggers implicit
-        submission, submitting a half-filled expense. Nothing in the widget acts on
+        submission, submitting a half-filled form. Nothing in the widget acts on
         Enter in the search box, so swallowing it costs no behaviour - and every
         other key exits on the first comparison, leaving the filter untouched.
       */}
@@ -54,15 +70,15 @@ export default function ParticipantsField({
           filterOptions={filterOptions}
           isLoading={isSearching}
           value={value}
-          labelledBy="participants-label"
+          labelledBy={labelId}
           valueRenderer={(selected) =>
-            selected.length === 0 ? 'Select participants' : selected.map(p => p.label).join(', ')
+            selected.length === 0 ? placeholder : selected.map(p => p.label).join(', ')
           }
-          aria-describedby="participants-error"
+          aria-describedby={errorId}
         />
         <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500" />
       </div>
-      {error ? <ErrorMessage field="participants-error" error={error} /> : null}
+      {error ? <ErrorMessage field={errorId} error={error} /> : null}
     </div>
   );
 }

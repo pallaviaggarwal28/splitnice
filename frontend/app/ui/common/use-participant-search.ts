@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Option } from 'react-multi-select-component';
-import { searchUser } from '@/app/lib/actions';
+import { searchUser } from '@/app/lib/actions/user-actions';
 import { isNotFoundError } from '@/app/lib/errors';
-import { isValidEmail } from '@/app/lib/utils';
-import { ParticipantOption } from './expense-form-values';
+import { isValidEmail } from '@/app/lib/validation-utils';
+import { ParticipantOption } from './participant-option';
 
 const DEBOUNCE_MS = 600;
 

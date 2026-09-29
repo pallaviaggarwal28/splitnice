@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import UserProfile from '@/app/ui/dashboard/user-profile';
 import ActionHistory from '@/app/ui/dashboard/action-history';
 import { ActionHistorySkeleton, UserProfileSkeleton } from '@/app/ui/skeletons';
-import { getUserProfileDetails, getRecentActionHistory } from '@/app/lib/data';
+import { getUserProfileDetails, getRecentActionHistory } from '@/app/lib/api/user-api';
 import { authErrorClassification } from '@/app/lib/errors';
 import SessionExpired from '@/app/ui/common/session-expired';
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getToken } from '@/app/lib/data';
+import { getToken } from '@/app/lib/api/client';
 
 /**
  * Authenticated reverse proxy from the browser origin to the internal API.
@@ -19,7 +19,7 @@ import { getToken } from '@/app/lib/data';
  *     Authorization header itself, so client code can call /api/... without the token
  *     ever existing in the browser.
  *
- * Note this is NOT the path used by server-side code. app/lib/data.ts talks to the
+ * Note this is NOT the path used by server-side code. app/lib/api/* talks to the
  * backend directly; routing it through here would add a pointless loopback hop and
  * would detach the `next: { tags }` cache tags from the real upstream fetch.
  */

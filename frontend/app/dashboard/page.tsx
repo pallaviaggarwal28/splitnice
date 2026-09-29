@@ -2,12 +2,13 @@ import { lusitana } from '@/app/ui/fonts';
 import { CardsSkeleton, BalanceDetailsSkeleton, LatestExpenseDetailsSkeleton } from '@/app/ui/skeletons';
 import { Suspense } from 'react';
 import DashboardContent from '@/app/ui/dashboard/dashboard-content';
-import { fetchBalanceDetails, fetchFinalBalance, getCurrentLoggedInUser, fetchLatestExpenses } from '@/app/lib/data';
+import { fetchBalanceDetails, fetchFinalBalance, fetchLatestExpenses } from '@/app/lib/api/expense-api';
+import { getCurrentLoggedInUser } from '@/app/lib/api/user-api';
 import DataSync from '@/app/ui/common/data-sync';
-import { revalidateDashboardData } from '@/app/lib/actions';
+import { revalidateDashboardData } from '@/app/lib/actions/cache-actions';
 import { authErrorClassification } from '@/app/lib/errors';
 import SessionExpired from '@/app/ui/common/session-expired';
- 
+
 export default async function Page() {
   const [loggedInUser, loggedInUserError] = await getCurrentLoggedInUser()
 
@@ -35,9 +36,7 @@ export default async function Page() {
       <Suspense
         fallback={
           <>
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              <CardsSkeleton />
-            </div>
+            <CardsSkeleton />
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-4 lg:grid-cols-8">
               <BalanceDetailsSkeleton />
               <LatestExpenseDetailsSkeleton />

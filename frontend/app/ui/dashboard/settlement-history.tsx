@@ -4,40 +4,50 @@ import clsx from 'clsx';
 import { use } from 'react';
 import { ArrowsRightLeftIcon, BanknotesIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { lusitana } from '@/app/ui/fonts';
-import { SettlementHistory, StatementEntry, StatementEntryType } from '@/app/lib/definitions';
+import {
+  Currency,
+  CurrencyStatement,
+  Money,
+  SettlementHistory,
+  StatementEntry,
+  StatementEntryType,
+} from '@/app/lib/definitions';
 import { ApiError, isNotFoundError } from '@/app/lib/errors';
 import { ErrorState } from '@/app/ui/common/error-state';
+import { absMoney, formatMoney, isNegativeMoney, isZeroMoney } from '@/app/lib/money-utils';
+import { balanceDirectionLabel, balanceToneClass } from '@/app/ui/common/balance-direction';
 
-import { formatDateTimeToLocal } from '@/app/lib/utils';
+import { formatDateTimeToLocal } from '@/app/lib/date-utils';
 
 interface SettlementHistoryViewProps {
   history: Promise<[SettlementHistory | null, ApiError | null]>;
 }
 
-/** Describes a pairwise balance in plain words, from the viewing user's side. */
-const describeBalance = (balance: number, otherName: string): string => {
-  if (balance > 0) return `${otherName} owes you`;
-  if (balance < 0) return `You owe ${otherName}`;
-  return 'All settled up';
+/**
+ * Signed, from the viewing user's side: a leading + means it is in their favour.
+ *
+ * The sign is placed ahead of the whole thing rather than left on the number, so the
+ * currency code stays adjacent to the amount it qualifies.
+ */
+const formatSignedMoney = (amount: Money, currency: Currency): string => {
+  if (isZeroMoney(amount, currency)) return formatMoney(amount, currency);
+  const sign = isNegativeMoney(amount, currency) ? '-' : '+';
+  return `${sign}${formatMoney(absMoney(amount, currency), currency)}`;
 };
-
-const balanceColour = (balance: number): string =>
-  balance < 0 ? 'text-red-600' : 'text-green-600';
-
-/** Signed, from the viewing user's side: a leading + means it is in their favour. */
-const formatSigned = (amount: number): string =>
-  `${amount > 0 ? '+' : ''}${amount.toFixed(2)}`;
 
 function SummaryCard({
   label,
   value,
   icon: Icon,
   valueClass,
+  caption,
 }: {
   label: string;
   value: string;
   icon: React.ElementType;
   valueClass?: string;
+  /** Reads the figure back in words, where the number alone is ambiguous. */
+  caption?: string;
 }) {
   return (
     <div className="rounded-xl bg-gray-50 p-4">
@@ -46,15 +56,18 @@ function SummaryCard({
         <span>{label}</span>
       </div>
       <p className={clsx(`${lusitana.className} mt-2 text-2xl`, valueClass)}>{value}</p>
+      {caption ? <p className="mt-1 text-xs text-gray-500">{caption}</p> : null}
     </div>
   );
 }
 
 function StatementRow({
   entry,
+  currency,
   otherName,
 }: {
   entry: StatementEntry;
+  currency: Currency;
   otherName: string;
 }) {
   const isSettlement = entry.entryType === StatementEntryType.SETTLEMENT;
@@ -62,7 +75,7 @@ function StatementRow({
   // A settlement has no payer of its own, so the subtitle names whoever recorded it.
   const subtitle = isSettlement
     ? `Recorded by ${entry.settledBy?.name ?? 'Unknown user'}`
-    : `Paid by ${entry.paidBy?.name ?? 'Unknown user'} · Total ${entry.totalTransactionAmount.toFixed(2)}`;
+    : `Paid by ${entry.paidBy?.name ?? 'Unknown user'} · Total ${formatMoney(entry.totalTransactionAmount, currency)}`;
 
   return (
     <tr className="border-b text-sm last-of-type:border-none">
@@ -85,18 +98,97 @@ function StatementRow({
       <td
         className={clsx(
           'px-3 py-3 text-right whitespace-nowrap font-medium',
-          entry.amountOwedChange < 0 ? 'text-red-600' : 'text-green-600',
+          balanceToneClass(entry.amountOwedChange, currency),
         )}
       >
-        {formatSigned(entry.amountOwedChange)}
+        {formatSignedMoney(entry.amountOwedChange, currency)}
       </td>
       <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap text-gray-900">
-        <span className="block">{Math.abs(entry.totalBalanceToBeSettled).toFixed(2)}</span>
+        <span className="block">
+          {formatMoney(absMoney(entry.totalBalanceToBeSettled, currency), currency)}
+        </span>
         <span className="text-xs text-gray-500">
-          {describeBalance(entry.totalBalanceToBeSettled, otherName)}
+          {balanceDirectionLabel(entry.totalBalanceToBeSettled, currency, otherName)
+            ?? 'All settled up'}
         </span>
       </td>
     </tr>
+  );
+}
+
+/**
+ * One currency's statement: its own totals and its own running balance.
+ *
+ * Currencies are never converted into one another, so they are never combined into a
+ * single figure either - each is a self-contained account that settles on its own.
+ */
+function CurrencyStatementSection({
+  statement,
+  otherName,
+}: {
+  statement: CurrencyStatement;
+  otherName: string;
+}) {
+  const { currency, balanceToSettle, totalShareToPay, totalSettledAmount, entries } = statement;
+
+  return (
+    <section className="mb-8 last:mb-0">
+      <h3 className={`${lusitana.className} mb-3 text-lg text-gray-800`}>{currency}</h3>
+
+      <div className="mb-4 grid gap-4 sm:grid-cols-3">
+        {/*
+          A static label, like the two cards beside it. Deriving it from the value
+          turned the field name into a status - it read "You owe Ana" until the debt
+          was cleared and then "All settled up", which next to "Settled over time"
+          says something different again. The direction moves to the caption, where
+          changing wording is expected, and drops out entirely at zero: a settled
+          balance has no side to be on.
+        */}
+        <SummaryCard
+          label="Outstanding balance"
+          value={formatMoney(absMoney(balanceToSettle, currency), currency)}
+          icon={ArrowsRightLeftIcon}
+          valueClass={balanceToneClass(balanceToSettle, currency)}
+          caption={balanceDirectionLabel(balanceToSettle, currency, otherName) ?? 'Settled'}
+        />
+        <SummaryCard
+          label="Amount owed over time"
+          value={formatSignedMoney(totalShareToPay, currency)}
+          icon={ReceiptPercentIcon}
+          valueClass={balanceToneClass(totalShareToPay, currency)}
+        />
+        <SummaryCard
+          label="Settled over time"
+          value={formatMoney(totalSettledAmount, currency)}
+          icon={BanknotesIcon}
+        />
+      </div>
+
+      <div className="rounded-xl bg-gray-50 p-2 md:p-4">
+        <div className="overflow-x-auto rounded-lg bg-white">
+          <table className="min-w-full">
+            <thead className="border-b text-left text-sm font-normal text-gray-500">
+              <tr>
+                <th scope="col" className="py-3 pl-4 pr-3 font-medium">Date</th>
+                <th scope="col" className="px-3 py-3 font-medium">Activity</th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">Amount Owed</th>
+                <th scope="col" className="py-3 pl-3 pr-4 text-right font-medium">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map(entry => (
+                <StatementRow
+                  key={entry.id}
+                  entry={entry}
+                  currency={currency}
+                  otherName={otherName}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -105,7 +197,8 @@ function StatementRow({
  *
  * Settlements are never allocated to particular expenses - a payment simply moves the
  * balance - so this reads like a bank statement rather than a list of debts marked
- * paid. The last balance in the table is the balance shown on the dashboard.
+ * paid. The last balance in each table is the balance shown on the dashboard for that
+ * currency.
  */
 export default function SettlementHistoryView({
   history,
@@ -136,7 +229,7 @@ export default function SettlementHistoryView({
     );
   }
 
-  const { otherUser, balanceToSettle, totalShareToPay, totalSettledAmount, entries } = historyData;
+  const { otherUser, statements } = historyData;
 
   return (
     <div className="w-full">
@@ -152,28 +245,8 @@ export default function SettlementHistoryView({
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <SummaryCard
-          label={describeBalance(balanceToSettle, otherUser.name)}
-          value={Math.abs(balanceToSettle).toFixed(2)}
-          icon={ArrowsRightLeftIcon}
-          valueClass={balanceColour(balanceToSettle)}
-        />
-        <SummaryCard
-          label="Amount owed over time"
-          value={formatSigned(totalShareToPay)}
-          icon={ReceiptPercentIcon}
-          valueClass={balanceColour(totalShareToPay)}
-        />
-        <SummaryCard
-          label="Settled over time"
-          value={totalSettledAmount.toFixed(2)}
-          icon={BanknotesIcon}
-        />
-      </div>
-
-      <div className="rounded-xl bg-gray-50 p-2 md:p-4">
-        {entries.length === 0 ? (
+      {statements.length === 0 ? (
+        <div className="rounded-xl bg-gray-50 p-2 md:p-4">
           <div className="rounded-lg bg-white py-10 text-center">
             <p className={`${lusitana.className} text-lg text-gray-700`}>
               Nothing shared yet
@@ -182,26 +255,16 @@ export default function SettlementHistoryView({
               You and {otherUser.name} have no expenses or settlements between you.
             </p>
           </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg bg-white">
-            <table className="min-w-full">
-              <thead className="border-b text-left text-sm font-normal text-gray-500">
-                <tr>
-                  <th scope="col" className="py-3 pl-4 pr-3 font-medium">Date</th>
-                  <th scope="col" className="px-3 py-3 font-medium">Activity</th>
-                  <th scope="col" className="px-3 py-3 text-right font-medium">Amount Owed</th>
-                  <th scope="col" className="py-3 pl-3 pr-4 text-right font-medium">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map(entry => (
-                  <StatementRow key={entry.id} entry={entry} otherName={otherUser.name} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        statements.map(statement => (
+          <CurrencyStatementSection
+            key={statement.currency}
+            statement={statement}
+            otherName={otherUser.name}
+          />
+        ))
+      )}
     </div>
   );
 }
