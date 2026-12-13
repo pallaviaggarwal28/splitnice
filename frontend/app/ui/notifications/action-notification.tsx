@@ -1,17 +1,17 @@
 'use client';
 
 import React, { createContext, useState, useCallback, useRef, ReactNode } from 'react';
-import { NotificationCategory } from '@/app/lib/definitions';
+import { ActionNotificationCategory } from '@/app/lib/definitions';
 
-export interface Notification {
+export interface ActionNotification {
   id: string;
-  category: NotificationCategory;
+  category: ActionNotificationCategory;
   duration?: number;
   /** Overrides the category's default message when the toast needs specifics. */
   message?: string;
 }
 
-interface ShowNotificationOptions {
+interface ShowActionNotificationOptions {
   message?: string;
   duration?: number;
 }
@@ -19,37 +19,37 @@ interface ShowNotificationOptions {
 // How long the toast stays readable before the browser leaves the page.
 const REDIRECT_DELAY_MS = 3500;
 
-interface NotificationContextType {
-  notifications: Notification[];
-  showNotification: (category: NotificationCategory, options?: ShowNotificationOptions) => string;
-  removeNotification: (id: string) => void;
+interface ActionNotificationContextType {
+  notifications: ActionNotification[];
+  showActionNotification: (category: ActionNotificationCategory, options?: ShowActionNotificationOptions) => string;
+  removeActionNotification: (id: string) => void;
   /** Message shown beside the spinner while a hard redirect is pending, or null. */
   redirectMessage: string | null;
   notifyAndRedirect: (
-    category: NotificationCategory,
+    category: ActionNotificationCategory,
     redirectUrl: string,
     message?: string,
   ) => void;
 }
 
-export const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
+export const ActionNotificationContext = createContext<ActionNotificationContextType | undefined>(undefined);
 
-export function NotificationProvider({ children }: { children: ReactNode }) {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+export function ActionNotificationProvider({ children }: { children: ReactNode }) {
+  const [notifications, setNotifications] = useState<ActionNotification[]>([]);
   const [redirectMessage, setRedirectMessage] = useState<string | null>(null);
   const isRedirectingRef = useRef(false);
 
-  const showNotification = useCallback(
-    (category: NotificationCategory, { message, duration = 5500 }: ShowNotificationOptions = {}) => {
+  const showActionNotification = useCallback(
+    (category: ActionNotificationCategory, { message, duration = 5500 }: ShowActionNotificationOptions = {}) => {
       const id = Math.random().toString(36).substring(2, 11);
-      const notification: Notification = { id, category, duration, message };
+      const notification: ActionNotification = { id, category, duration, message };
 
       setNotifications((prev) => [...prev, notification]);
 
       // Auto-dismiss
       if (duration > 0) {
         setTimeout(() => {
-          removeNotification(id);
+          removeActionNotification(id);
         }, duration);
       }
 
@@ -58,7 +58,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const removeNotification = useCallback((id: string) => {
+  const removeActionNotification = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
@@ -76,42 +76,42 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
    * piece of client state - including form action state - is discarded.
    */
   const notifyAndRedirect = useCallback(
-    (category: NotificationCategory, redirectUrl: string, message = 'Signing you out...') => {
+    (category: ActionNotificationCategory, redirectUrl: string, message = 'Signing you out...') => {
       // Guard against a double submit queueing two navigations.
       if (isRedirectingRef.current) return;
       isRedirectingRef.current = true;
 
       // Outlive the redirect delay, otherwise the toast disappears while the
       // spinner is still up and the user is told nothing.
-      showNotification(category, { duration: REDIRECT_DELAY_MS + 2000 });
+      showActionNotification(category, { duration: REDIRECT_DELAY_MS + 2000 });
       setRedirectMessage(message);
 
       setTimeout(() => {
         window.location.href = redirectUrl;
       }, REDIRECT_DELAY_MS);
     },
-    [showNotification],
+    [showActionNotification],
   );
 
   return (
-    <NotificationContext.Provider
+    <ActionNotificationContext.Provider
       value={{
         notifications,
-        showNotification,
-        removeNotification,
+        showActionNotification: showActionNotification,
+        removeActionNotification: removeActionNotification,
         redirectMessage,
         notifyAndRedirect,
       }}
     >
       {children}
-    </NotificationContext.Provider>
+    </ActionNotificationContext.Provider>
   );
 }
 
-export function useNotification() {
-  const context = React.useContext(NotificationContext);
+export function useActionNotification() {
+  const context = React.useContext(ActionNotificationContext);
   if (!context) {
-    throw new Error('useNotification must be used within NotificationProvider');
+    throw new Error('useActionNotification must be used within ActionNotificationProvider');
   }
   return context;
 }

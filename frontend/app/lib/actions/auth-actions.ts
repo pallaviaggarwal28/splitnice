@@ -5,7 +5,7 @@ import { AuthError } from 'next-auth';
 import { signupUser } from '../api/auth-api';
 import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
-import { NotificationCategory } from '../definitions';
+import { ActionNotificationCategory } from '../definitions';
 import { authErrorClassification, LoginErrorType } from '../errors';
 import { LoginValidationSchema, SignupValidationSchema, VALIDATION_ERROR_MESSAGE } from '../validation-schemas';
 
@@ -78,7 +78,7 @@ export async function signup(
   message?: string;
   type?: 'error' | 'validation' | 'success' | 'successWithLoginError';
   fieldErrors?: Record<string, string[]>;
-  notification?: NotificationCategory.SIGNUP_SUCCESS;
+  notification?: ActionNotificationCategory.SIGNUP_SUCCESS;
 } | undefined> {
   // Validate signup form fields
   const signupValidation = SignupValidationSchema.safeParse({
@@ -135,7 +135,7 @@ export async function signup(
       return {
         type: 'successWithLoginError',
         message: 'Account created. Please log in with your credentials.',
-        notification: NotificationCategory.SIGNUP_SUCCESS,
+        notification: ActionNotificationCategory.SIGNUP_SUCCESS,
       };
     } else {
       // This is to handle the error thrown by redirect from authorized middleware.

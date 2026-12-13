@@ -1,7 +1,7 @@
 'use client';
 
-import { useNotification } from './notification-context';
-import { NOTIFICATION_CONFIG } from '@/app/lib/definitions';
+import { useActionNotification } from './action-notification';
+import { ACTION_NOTIFICATION_CONFIG } from '@/app/lib/definitions';
 import {
   CheckCircleIcon,
   ExclamationCircleIcon,
@@ -10,7 +10,7 @@ import {
 } from '@heroicons/react/24/outline';
 
 export function Toast() {
-  const { notifications, removeNotification } = useNotification();
+  const { notifications, removeActionNotification: removeNotification } = useActionNotification();
 
   const getIcon = (type: string) => {
     switch (type) {
@@ -47,7 +47,7 @@ export function Toast() {
   return (
     <div className="fixed bottom-4 left-4 z-50 space-y-2 max-w-md">
       {notifications.map((notification) => {
-        const config = NOTIFICATION_CONFIG[notification.category];
+        const config = ACTION_NOTIFICATION_CONFIG[notification.category];
         return (
           <div
             key={notification.id}

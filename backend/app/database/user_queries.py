@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from app.database.db_config import AuditLog, BalanceSheet, User
+from app.database.db_config import AuditLog, BalanceSheet, Notification, User
 from app.model.user import AdminUserRequest, RegisterUserRequest, UserDetails, ProfileStatus
 from app.model.audit import AuditAction
 from app.util.password_util import hash_password
@@ -89,6 +89,7 @@ async def retire_user(user: User, db: Session, *, reason: str) -> bool:
         # attached to the tombstone id and holds no personal data, so it is safe to keep
         # as proof that the account was properly retired.
         db.execute(delete(AuditLog).where(AuditLog.user_id == user_id))
+        db.execute(delete(Notification).where(Notification.recipient_id == user_id))
         db.add(AuditLog(
             user_id=user_id,
             action=AuditAction.RETIRED.value,

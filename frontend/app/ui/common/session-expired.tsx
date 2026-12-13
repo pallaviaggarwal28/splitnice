@@ -2,8 +2,8 @@
 
 import { useEffect } from 'react';
 import { handleSessionExpired } from '@/app/lib/actions/auth-actions';
-import { NotificationCategory } from '@/app/lib/definitions';
-import { useNotification } from '@/app/ui/notifications/notification-context';
+import { ActionNotificationCategory } from '@/app/lib/definitions';
+import { useActionNotification } from '@/app/ui/notifications/action-notification';
 
 // Module scope, not a ref: signing out re-renders the page that rendered this, which
 // can remount it. A ref would reset and fire the action again.
@@ -22,7 +22,7 @@ let hasSignedOut = false;
  * stands down entirely - see the effect below.
  */
 export default function SessionExpired() {
-  const { redirectMessage, notifyAndRedirect } = useNotification();
+  const { redirectMessage, notifyAndRedirect } = useActionNotification();
 
   useEffect(() => {
     // A deliberate sign-out - deactivating an account, resetting a password - has
@@ -34,7 +34,7 @@ export default function SessionExpired() {
 
     (async () => {
       await handleSessionExpired();
-      notifyAndRedirect(NotificationCategory.SESSION_EXPIRED, '/login');
+      notifyAndRedirect(ActionNotificationCategory.SESSION_EXPIRED, '/login');
     })();
   }, [redirectMessage, notifyAndRedirect]);
 

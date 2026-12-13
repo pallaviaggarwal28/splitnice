@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 from fastapi import HTTPException
-from app.database.db_config import Group, GroupMember
+from app.database.db_config import Group, GroupMember, Notification
 from app.model.group import GROUP_ROLE
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -120,6 +120,7 @@ async def create_group(
     description: str | None,
     member_ids: list[UUID],
     created_by_id: UUID,
+    notifications: list[Notification],
     db: Session,
 ) -> Group:
     """Create a group and its opening membership atomically."""
@@ -131,7 +132,10 @@ async def create_group(
             updated_by_id=created_by_id,
         )
         db.add(group)
-        db.flush()  # assigns group.id without ending the transaction
+        db.flush()
+
+        for notification in notifications:
+            notification.group_id = group.id
 
         # The creator administers the group; everyone else joins as a plain member.
         db.add(GroupMember(group_id=group.id, user_id=created_by_id, role=GROUP_ROLE.ADMIN.value))
@@ -140,6 +144,7 @@ async def create_group(
                 continue
             db.add(GroupMember(group_id=group.id, user_id=member_id, role=GROUP_ROLE.MEMBER.value))
 
+        db.add_all(notifications)
         db.commit()
         db.refresh(group)
         return group
@@ -168,7 +173,7 @@ async def update_group(
         raise
 
 
-async def add_group_members(group_id: UUID, user_ids: list[UUID], db: Session) -> None:
+async def add_group_members(group_id: UUID, user_ids: list[UUID], notifications: list[Notification],db: Session) -> None:
     """
     Add members, reinstating anyone who had left.
 
@@ -187,13 +192,14 @@ async def add_group_members(group_id: UUID, user_ids: list[UUID], db: Session) -
                 index_elements=[GroupMember.group_id, GroupMember.user_id],
                 set_=dict(removed_at=None),
             ))
+        db.add_all(notifications)    
         db.commit()
     except Exception:
         db.rollback()
         raise
 
 
-async def remove_group_member(group_id: UUID, user_id: UUID, db: Session) -> None:
+async def remove_group_member(group_id: UUID, user_id: UUID, notifications: list[Notification], db: Session) -> None:
     """Soft removal, so expenses recorded while the user was a member still render."""
     try:
         db.execute(
@@ -205,13 +211,14 @@ async def remove_group_member(group_id: UUID, user_id: UUID, db: Session) -> Non
             )
             .values(removed_at=datetime.now())
         )
+        db.add_all(notifications)
         db.commit()
     except Exception:
         db.rollback()
         raise
 
 
-async def archive_group(group: Group, acting_user_id: UUID, db: Session) -> None:
+async def archive_group(group: Group, acting_user_id: UUID, notifications: list[Notification], db: Session) -> None:
     """
     Soft delete. Expenses keep their group_id and go on showing the group name, so the
     group disappears from the active list without rewriting any history.
@@ -219,6 +226,7 @@ async def archive_group(group: Group, acting_user_id: UUID, db: Session) -> None
     try:
         group.archived_at = datetime.now()
         group.updated_by_id = acting_user_id
+        db.add_all(notifications)
         db.commit()
     except Exception:
         db.rollback()

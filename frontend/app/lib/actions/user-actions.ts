@@ -3,14 +3,14 @@
 import { signOut } from '@/auth';
 import { revalidateTag } from 'next/cache'
 import { searchUserByEmail, deactivateProfile, updateUserName } from '../api/user-api';
-import { NotificationCategory } from '../definitions';
+import { ActionNotificationCategory } from '../definitions';
 import { NameSchema } from '../validation-schemas';
 
 export async function searchUser(email: string) {
   return await searchUserByEmail(email)
 }
 
-export async function handleDeactivateProfile(): Promise<{ success: boolean; message?: string; blockedByBalance?: boolean; notification?: NotificationCategory.ACCOUNT_DEACTIVATED }> {
+export async function handleDeactivateProfile(): Promise<{ success: boolean; message?: string; blockedByBalance?: boolean; notification?: ActionNotificationCategory.ACCOUNT_DEACTIVATED }> {
   try {
     const [data, error] = await deactivateProfile();
 
@@ -28,7 +28,7 @@ export async function handleDeactivateProfile(): Promise<{ success: boolean; mes
     return {
       success: true,
       message: data?.message || 'Profile deactivated successfully',
-      notification: NotificationCategory.ACCOUNT_DEACTIVATED,
+      notification: ActionNotificationCategory.ACCOUNT_DEACTIVATED,
     };
   } catch (err) {
     return {

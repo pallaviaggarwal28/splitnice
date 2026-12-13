@@ -2,10 +2,15 @@ import SideNav from '@/app/ui/dashboard/sidenav';
 import Header from '@/app/ui/dashboard/header';
 import { getCurrentLoggedInUser } from '@/app/lib/api/user-api';
 import { Suspense } from 'react';
+import { getNotifications as getUserNotifications } from '../lib/api/notification-api';
 
 async function HeaderContent() {
-  const [loggedInUser] = await getCurrentLoggedInUser();
-  return <Header username={loggedInUser?.name || 'User'} />;
+  const [[loggedInUser], [userNotificationList]] = await Promise.all([
+    getCurrentLoggedInUser(), getUserNotifications()
+  ]);
+  return <Header
+    username={loggedInUser?.name || 'User'}
+    userNotificationList={userNotificationList ?? { userNotifications: [], unreadCount: 0 }} />;
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

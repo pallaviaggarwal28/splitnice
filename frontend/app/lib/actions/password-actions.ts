@@ -3,7 +3,7 @@
 import { signOut } from '@/auth';
 import { z } from 'zod'
 import { resetPassword, forgotPassword, reactivateProfile } from '../api/auth-api';
-import { UpdatePasswordMode, NotificationCategory } from '../definitions';
+import { UpdatePasswordMode, ActionNotificationCategory } from '../definitions';
 import { authErrorClassification } from '../errors';
 import { createUpdatePasswordValidationSchema, VALIDATION_ERROR_MESSAGE } from '../validation-schemas';
 
@@ -15,7 +15,7 @@ export async function handleUpdatePassword(
 ): Promise<{
   success: boolean;
   message?: string;
-  notification?: NotificationCategory.PASSWORD_UPDATED | NotificationCategory.ACCOUNT_REACTIVATED;
+  notification?: ActionNotificationCategory.PASSWORD_UPDATED | ActionNotificationCategory.ACCOUNT_REACTIVATED;
   fieldErrors?: Record<string, string[]>;
 } | undefined> {
   try {
@@ -50,8 +50,8 @@ export async function handleUpdatePassword(
       }
     } else {
       const notification = mode === UpdatePasswordMode.REACTIVATE
-        ? NotificationCategory.ACCOUNT_REACTIVATED
-        : NotificationCategory.PASSWORD_UPDATED;
+        ? ActionNotificationCategory.ACCOUNT_REACTIVATED
+        : ActionNotificationCategory.PASSWORD_UPDATED;
 
       const message = mode === UpdatePasswordMode.REACTIVATE
         ? 'Account Reactivated.'

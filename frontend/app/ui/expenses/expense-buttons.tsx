@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { deleteExpense, getSettlementImpact } from '@/app/lib/actions/expense-actions';
 import { useEffect, useState } from 'react';
 import { ConfirmationDialog } from '@/app/ui/confirmation-dialog';
-import { useNotification } from '@/app/ui/notifications/notification-context';
-import { NotificationCategory, SettlementImpact } from '@/app/lib/definitions';
+import { useActionNotification } from '@/app/ui/notifications/action-notification';
+import { ActionNotificationCategory, SettlementImpact } from '@/app/lib/definitions';
 import SettlementImpactWarning from '@/app/ui/expenses/settlement-impact-warning';
 
 export function CreateExpense() {
@@ -48,7 +48,7 @@ export function DeleteExpense({
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [impact, setImpact] = useState<SettlementImpact | null>(null);
-  const { showNotification } = useNotification();
+  const { showActionNotification: showNotification } = useActionNotification();
   const sizeClasses = size === 'sm' ? 'p-1.5' : 'p-2';
   const iconSize = size === 'sm' ? 'w-4' : 'w-5';
 
@@ -90,7 +90,7 @@ export function DeleteExpense({
     // all. Naming the expense turns that silent disappearance into a confirmation.
     setShowConfirm(false);
     setImpact(null);
-    showNotification(NotificationCategory.EXPENSE_DELETED, {
+    showNotification(ActionNotificationCategory.EXPENSE_DELETED, {
       message: `Expense "${description}" deleted.`,
     });
   };

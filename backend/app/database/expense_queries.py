@@ -3,7 +3,7 @@ from decimal import Decimal
 from collections import defaultdict
 from uuid import UUID
 from fastapi import HTTPException
-from app.database.db_config import BalanceSheet, Expense, Settlement
+from app.database.db_config import BalanceSheet, Expense, Notification, Settlement
 from app.model.category import coerce_category
 from app.model.currency import MONEY_SCALE, coerce_currency, quantize_money, shares_to_json
 from app.model.expense import CreateExpenseRequest, UpdateExpenseRequest
@@ -46,11 +46,16 @@ async def upsert_balance_sheets(balance_sheets: list[BalanceSheet], db: Session)
         db.execute(upsert_stmt)
 
 
-async def create_expense(expense: CreateExpenseRequest, balance_sheets: list[BalanceSheet], db: Session, acting_user_id: UUID) -> Expense:
+async def create_expense(expense: CreateExpenseRequest, balance_sheets: list[BalanceSheet], notifications: list[Notification], db: Session, acting_user_id: UUID) -> Expense:
     try:
         db_expense_item = await to_create_expense_db_object(expense=expense, acting_user_id=acting_user_id)
         db.add(db_expense_item)
         await upsert_balance_sheets(balance_sheets, db)
+        db.flush()
+        for notification in notifications:
+            notification.expense_id = db_expense_item.id
+        db.add_all(notifications)    
+
         db.commit() # expense + all sheets commit atomically
         db.refresh(db_expense_item)
         return db_expense_item
@@ -186,7 +191,7 @@ async def get_expense_by_expense_id(expense_id: UUID, db: Session) -> Expense:
     return db_item
 
 
-async def update_expense_and_balance_sheet(expense_id: UUID, expense: UpdateExpenseRequest, balance_sheets: list[BalanceSheet], db: Session, acting_user_id: UUID) -> Expense:
+async def update_expense_and_balance_sheet(expense_id: UUID, expense: UpdateExpenseRequest, balance_sheets: list[BalanceSheet], notifications: list[Notification], db: Session, acting_user_id: UUID) -> Expense:
     try:
         db.execute(
             update(Expense)
@@ -205,16 +210,18 @@ async def update_expense_and_balance_sheet(expense_id: UUID, expense: UpdateExpe
             )
         )
         await upsert_balance_sheets(balance_sheets, db)
+        db.add_all(notifications)
         db.commit()
         return await get_expense_by_expense_id(expense_id, db)
     except:
         db.rollback()
         raise
 
-async def delete_expense_and_balance_sheet(expense: Expense, balance_sheets: list[BalanceSheet], db: Session) -> None:
+async def delete_expense_and_balance_sheet(expense: Expense, balance_sheets: list[BalanceSheet], notifications: list[Notification], db: Session) -> None:
     try:
         db.delete(expense)
         await upsert_balance_sheets(balance_sheets, db)
+        db.add_all(notifications)
         db.commit()
     except Exception:
         db.rollback()

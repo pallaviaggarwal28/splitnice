@@ -75,6 +75,33 @@ export const CATEGORY_OPTIONS: ExpenseCategory[] = [
   DEFAULT_CATEGORY,
 ];
 
+export enum UserNotificationKind {
+  EXPENSE_CREATED = 'EXPENSE_CREATED',
+  EXPENSE_UPDATED = 'EXPENSE_UPDATED',
+  EXPENSE_DELETED = 'EXPENSE_DELETED',
+  SETTLED_UP = 'SETTLED_UP',
+  GROUP_MEMBER_ADDED = 'GROUP_MEMBER_ADDED',
+  GROUP_MEMBER_REMOVED = 'GROUP_MEMBER_REMOVED',
+  GROUP_ARCHIVED = 'GROUP_ARCHIVED'
+}
+
+export type UserNotificationData = {
+  id: string;
+  kind: UserNotificationKind;
+  actor: ParticipantSummary;
+  expenseId: string | null;
+  groupId: string | null;
+  subject: string | null;
+  amount: Money | null;
+  currency: Currency | null;
+  isRead: boolean;
+  createdDate: string;
+}
+export type UserNotificationList = {
+  userNotifications: UserNotificationData[];
+  unreadCount: number
+}
+
 export type BasicUserDetails = {
   id: string;
   name: string;
@@ -111,7 +138,7 @@ export enum UpdatePasswordMode {
   REACTIVATE = "reactivate",
 }
 
-export enum NotificationCategory {
+export enum ActionNotificationCategory {
   PASSWORD_UPDATED = 'PASSWORD_UPDATED',
   ACCOUNT_REACTIVATED = 'ACCOUNT_REACTIVATED',
   SIGNUP_SUCCESS = 'SIGNUP_SUCCESS',
@@ -121,32 +148,32 @@ export enum NotificationCategory {
   EXPENSE_DELETED = 'EXPENSE_DELETED',
 }
 
-export const NOTIFICATION_CONFIG = {
-  [NotificationCategory.PASSWORD_UPDATED]: {
+export const ACTION_NOTIFICATION_CONFIG = {
+  [ActionNotificationCategory.PASSWORD_UPDATED]: {
     type: 'success' as const,
     message: 'Your password has been updated successfully.',
   },
-  [NotificationCategory.ACCOUNT_REACTIVATED]: {
+  [ActionNotificationCategory.ACCOUNT_REACTIVATED]: {
     type: 'success' as const,
     message: 'Your account has been reactivated. Please log in with your new password.',
   },
-  [NotificationCategory.SIGNUP_SUCCESS]: {
+  [ActionNotificationCategory.SIGNUP_SUCCESS]: {
     type: 'success' as const,
     message: 'Your account has been created. Please log in to continue.',
   },
-  [NotificationCategory.ACCOUNT_DEACTIVATED]: {
+  [ActionNotificationCategory.ACCOUNT_DEACTIVATED]: {
     type: 'info' as const,
     message: 'Your account has been deactivated.',
   },
-  [NotificationCategory.SESSION_EXPIRED]: {
+  [ActionNotificationCategory.SESSION_EXPIRED]: {
     type: 'warning' as const,
     message: 'Your session has expired or could not be found. Please log in again.',
   },
-  [NotificationCategory.BALANCE_SETTLED]: {
+  [ActionNotificationCategory.BALANCE_SETTLED]: {
     type: 'success' as const,
     message: 'Settlement recorded. Your balances have been updated.',
   },
-  [NotificationCategory.EXPENSE_DELETED]: {
+  [ActionNotificationCategory.EXPENSE_DELETED]: {
     type: 'success' as const,
     message: 'Expense deleted.',
   },

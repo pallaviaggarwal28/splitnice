@@ -9,7 +9,7 @@ import Breadcrumbs from '@/app/ui/breadcrumbs';
 import { PencilIcon } from '@heroicons/react/24/outline';
 import { ConfirmationDialog } from '@/app/ui/confirmation-dialog';
 import { ErrorActionLink } from '@/app/ui/common/error-action-link';
-import { useNotification } from '@/app/ui/notifications/notification-context';
+import { useActionNotification } from '@/app/ui/notifications/action-notification';
 
 interface UserProfileProps {
   profileData: ProfileDetails;
@@ -18,7 +18,7 @@ interface UserProfileProps {
 
 export default function UserProfile({ profileData, actionHistory }: UserProfileProps) {
   const router = useRouter();
-  const { notifyAndRedirect } = useNotification();
+  const { notifyAndRedirect } = useActionNotification();
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState(profileData.name);

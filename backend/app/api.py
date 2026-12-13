@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from app.service import group_service, user_service, auth_service
+from app.service import group_service, user_service, auth_service, notification_service
 from starlette.middleware.cors import CORSMiddleware
 from app.service.expense import expense_service
 from app.database.db_config import engine
@@ -57,6 +57,7 @@ app = FastAPI(
 app.include_router(auth_service.router, prefix=prefix_path+"/auth", tags = ["Auth"])
 app.include_router(expense_service.router, prefix=prefix_path+"/expenses", tags = ["Expenses"])
 app.include_router(group_service.router, prefix=prefix_path+"/groups", tags = ["Groups"])
+app.include_router(notification_service.router, prefix=prefix_path+"/notifications", tags = ["Notifications"])
 app.include_router(user_service.router, prefix=prefix_path+"/users", tags = ["Users"])
 
 # Installed only when explicit origins are configured. In the deployed topology the

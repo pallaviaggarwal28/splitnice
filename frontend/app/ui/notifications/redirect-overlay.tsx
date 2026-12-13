@@ -1,6 +1,6 @@
 'use client';
 
-import { useNotification } from './notification-context';
+import { useActionNotification } from './action-notification';
 
 /**
  * Blocking spinner shown while a hard redirect is pending.
@@ -10,7 +10,7 @@ import { useNotification } from './notification-context';
  * (z-40 against z-50) so the message stays readable through the backdrop.
  */
 export function RedirectOverlay() {
-  const { redirectMessage } = useNotification();
+  const { redirectMessage } = useActionNotification();
 
   if (!redirectMessage) return null;
 

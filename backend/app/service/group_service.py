@@ -43,6 +43,8 @@ from app.service.expense.expense_calculation import (
 )
 from app.service.expense.expense_validation import validate_users_exist_in_system
 from app.util.user_display import to_participant_summary
+from app.database.notification_queries import build_notifications
+from app.model.notification import NOTIFICATION_KIND
 
 router = APIRouter()
 
@@ -114,12 +116,20 @@ async def create_new_group(
         raise HTTPException(status_code=400, detail="A group needs at least one other member besides you")
 
     await validate_users_exist_in_system(member_ids, db)
+    notifications = build_notifications(
+        recipient_ids=set(member_ids),
+        actor_id=current_user.id,
+        kind=NOTIFICATION_KIND.GROUP_MEMBER_ADDED,
+        db=db,
+        subject=group_request.name
+    )
 
     group = await create_group(
         name=group_request.name,
         description=group_request.description,
         member_ids=member_ids,
         created_by_id=current_user.id,
+        notifications=notifications,
         db=db,
     )
     return await _to_group_response(group, await get_active_members(group.id, db), current_user.id, db)
@@ -190,7 +200,15 @@ async def add_members(
         raise HTTPException(status_code=400, detail="Everyone listed is already in this group")
 
     await validate_users_exist_in_system(new_member_ids, db)
-    await add_group_members(group_id, new_member_ids, db)
+    notifications = build_notifications(
+        recipient_ids=set(new_member_ids),
+        actor_id=current_user.id,
+        kind=NOTIFICATION_KIND.GROUP_MEMBER_ADDED,
+        db=db,
+        group_id=group_id,
+        subject=group.name
+    )
+    await add_group_members(group_id, new_member_ids, notifications, db)
 
     return await _to_group_response(group, await get_active_members(group_id, db), current_user.id, db)
 
@@ -272,8 +290,15 @@ async def remove_member(
                 ),
             }
         )
-
-    await remove_group_member(group_id, user_id, db)
+    notifications = build_notifications(
+        recipient_ids={user_id}, 
+        actor_id=current_user.id, 
+        kind=NOTIFICATION_KIND.GROUP_MEMBER_REMOVED, 
+        db=db,
+        group_id=group_id, 
+        subject=group.name
+    )
+    await remove_group_member(group_id, user_id, notifications, db)
     return await _to_group_response(group, await get_active_members(group_id, db), current_user.id, db)
 
 
@@ -320,5 +345,12 @@ async def archive_existing_group(group_id: UUID, db: SessionDep, current_user: C
                 ),
             }
         )
-
-    await archive_group(group, current_user.id, db)
+    notifications = build_notifications(
+        recipient_ids=member_ids, 
+        actor_id=current_user.id, 
+        kind=NOTIFICATION_KIND.GROUP_ARCHIVED, 
+        db=db,
+        group_id=group_id, 
+        subject=group.name
+    )
+    await archive_group(group, current_user.id, notifications, db)

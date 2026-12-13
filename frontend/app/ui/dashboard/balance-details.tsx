@@ -11,7 +11,7 @@ import {
   Currency,
   CurrencyBalance,
   Money,
-  NotificationCategory,
+  ActionNotificationCategory,
   ParticipantSummary,
 } from '@/app/lib/definitions';
 import { absMoney, formatMoney, isZeroMoney, toMinorUnits } from '@/app/lib/money-utils';
@@ -22,7 +22,7 @@ import { useState } from 'react';
 import SettleUpModal from './settle-up-modal';
 import SettleBalancePicker from './settle-balance-picker';
 import { settleUpBalance } from '@/app/lib/actions/expense-actions';
-import { useNotification } from '@/app/ui/notifications/notification-context';
+import { useActionNotification } from '@/app/ui/notifications/action-notification';
 
 interface BalanceDetailsProps {
   balanceData: BalanceAmountDetails | null;
@@ -166,7 +166,7 @@ export default function BalanceDetails({
   currentUser,
 }: BalanceDetailsProps): React.ReactNode {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const { showNotification } = useNotification();
+  const { showActionNotification: showNotification } = useActionNotification();
   const [selectedBalance, setSelectedBalance] = useState<{
     participantId: string;
     currency: Currency;
@@ -257,7 +257,7 @@ export default function BalanceDetails({
 
     // Naming the amount and the person makes the toast a receipt, so the user can
     // confirm what was recorded without reopening anything.
-    showNotification(NotificationCategory.BALANCE_SETTLED, {
+    showNotification(ActionNotificationCategory.BALANCE_SETTLED, {
       message: participantName
         ? `Settled ${formatMoney(settledAmount, currency)} with ${participantName}.`
         : undefined,

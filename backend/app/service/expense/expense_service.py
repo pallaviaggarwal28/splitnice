@@ -18,6 +18,9 @@ from app.database.db_config import Expense, Settlement
 from app.deps import CurrentUser, SessionDep, SuperUser
 import math
 
+from app.database.notification_queries import build_notifications
+from app.model.notification import NOTIFICATION_KIND
+
 # One line of a running account: when it happened, what it was, and how it moved the
 # balance. Typed explicitly so the record's fields stay resolvable after unpacking.
 StatementRow = tuple[datetime, Expense | Settlement, Decimal]
@@ -124,6 +127,17 @@ async def create_user_expense(request: CreateExpenseRequest, db: SessionDep, cur
     await validate_expense_values(request, participants, db, current_user)
 
     amount_owned_per_participant = await resolve_expense_split(request, participants)
+    code = coerce_currency(request.currency).value
+
+    notifications = build_notifications(
+        amount_owned_per_participant.keys(),
+        current_user.id,
+        NOTIFICATION_KIND.EXPENSE_CREATED,
+        db,
+        amount=quantize_money(request.amount, code), 
+        currency=code,
+        subject=request.description
+    )
     deltas = compute_balance_deltas_for_expense(
         str(request.paid_by_id),
         _to_string_keys(amount_owned_per_participant),
@@ -133,7 +147,7 @@ async def create_user_expense(request: CreateExpenseRequest, db: SessionDep, cur
 
     create_expense_request = request.model_copy(
         update={"amount_owned_per_participant": amount_owned_per_participant})
-    expense = await create_expense(create_expense_request, balance_sheets, db, current_user.id)
+    expense = await create_expense(create_expense_request, balance_sheets, notifications, db, current_user.id)
     await refresh_participant_caches(deltas.keys(), db)
     return await to_expense_response(expense, db)
 
@@ -479,6 +493,7 @@ async def settle_up_expense(
 
     # Persist updates
     await upsert_balance_sheets(updated_balance_sheets, db)
+
     record_settlement(
         from_user_id=from_user_id,
         to_user_id=to_user_id,
@@ -486,6 +501,16 @@ async def settle_up_expense(
         currency=currency,
         settled_by_id=current_user.id,
         db=db,
+    )
+    db.add_all(
+        build_notifications(
+            recipient_ids=[from_user_id, to_user_id],
+            actor_id=current_user.id,
+            kind=NOTIFICATION_KIND.SETTLED_UP,
+            db=db,
+            amount=amount_to_settle,
+            currency=currency
+        )
     )
     db.commit()
 
@@ -613,6 +638,15 @@ async def update_expense(expense_id: UUID, expense_request: UpdateExpenseRequest
     await validate_expense_values(expense_request, participants, db, current_user)
     new_split = await resolve_expense_split(expense_request, participants)
 
+    recipients = (old_split.keys() | new_split.keys())
+    notifications = build_notifications(
+        recipient_ids=recipients,
+        actor_id=current_user.id,
+        kind=NOTIFICATION_KIND.EXPENSE_UPDATED,
+        expense_id=expense_id,
+        db=db
+    )
+
     # Reversed in the currency it was recorded in, applied in the currency it now has.
     # An edit that changes the currency therefore empties the old bucket and fills the
     # new one, rather than converting between them.
@@ -626,7 +660,7 @@ async def update_expense(expense_id: UUID, expense_request: UpdateExpenseRequest
 
     update_expense_request = expense_request.model_copy(
         update={"amount_owned_per_participant": new_split})
-    expense = await update_expense_and_balance_sheet(expense_id, update_expense_request, balance_sheets, db, current_user.id)
+    expense = await update_expense_and_balance_sheet(expense_id, update_expense_request, balance_sheets, notifications, db, current_user.id)
 
     await refresh_participant_caches(deltas.keys(), db)
     return await to_expense_response(expense, db)
@@ -647,8 +681,19 @@ async def delete_expense(expense_id: UUID, db: SessionDep, current_user: Current
         is_expense_addition=False,
     )
     balance_sheets = await apply_balance_deltas(deltas, current_user.id, db)
+    notifications = build_notifications(
+        recipient_ids=existing.amount_owned_per_participant.keys(),
+        actor_id=current_user.id,
+        kind=NOTIFICATION_KIND.EXPENSE_DELETED,
+        expense_id=existing.id,
+        group_id=existing.group_id,
+        description=existing.description,
+        amount=existing.amount,
+        currency=existing.currency,
+        db=db
+    )
 
-    await delete_expense_and_balance_sheet(existing, balance_sheets, db)
+    await delete_expense_and_balance_sheet(existing, balance_sheets, notifications, db)
     await refresh_participant_caches(deltas.keys(), db)
 
 

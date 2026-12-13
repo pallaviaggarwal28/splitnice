@@ -254,3 +254,24 @@ class GroupMember(Base):
         Index("ix_group_members_user_id", "user_id"),
         Index("ix_group_members_group_active", "group_id", "removed_at"),
     )
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid7)
+    recipient_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    actor_id: Mapped[uuid.UUID] = mapped_column(UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Neither id has a foreign key, so a notification outlives what it describes.
+    expense_id: Mapped[uuid.UUID | None] = mapped_column(UUID, nullable=True)
+    group_id: Mapped[uuid.UUID | None] = mapped_column(UUID, nullable=True)
+    # Expense description for expense kinds, group name for group kinds.
+    subject: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Null for group events, which carry no money.
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(12, MONEY_SCALE), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_date: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_notifications_recipient_created", "recipient_id", "created_date"),
+    )            
